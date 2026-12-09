@@ -45,9 +45,15 @@ func TestCollectConfigEvidenceAllowlistedServiceHappyPath(t *testing.T) {
 	if result.Partial {
 		t.Error("Partial = true, want false for a clean allowlisted read")
 	}
-	wantPaths := []string{"/services/PS1", "/services/PS1/integrations"}
-	if got := api.seen(); !reflect.DeepEqual(got, wantPaths) {
-		t.Fatalf("request paths = %v, want %v (no list call, no blank-ID call)", got, wantPaths)
+	seen := api.seen()
+	for _, path := range seen {
+		if path == "/services" || path == "/services/" || path == "/services/%20%20" {
+			t.Fatalf("allowlist read hit forbidden path %q (all: %v)", path, seen)
+		}
+	}
+	wantPrefix := []string{"/services/PS1", "/services/PS1/integrations"}
+	if len(seen) < len(wantPrefix) || !reflect.DeepEqual(seen[:len(wantPrefix)], wantPrefix) {
+		t.Fatalf("request paths = %v, want prefix %v", seen, wantPrefix)
 	}
 }
 

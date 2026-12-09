@@ -33,25 +33,31 @@ type Handler struct {
 	// HTTPClient performs PagerDuty requests; nil selects a bounded client
 	// that does not follow redirects.
 	HTTPClient httpx.HTTPDoer
+	// Metrics collects eshu_dp_pagerduty_collector_* telemetry across claims;
+	// nil creates a per-claim recorder so Summary.Metrics is always populated.
+	Metrics *Metrics
 }
 
 // Summary is the bounded view of one Handle call, written to stderr for a
 // local run (see Health: the host drops stderr text today). It carries counts
 // and bounded identifiers only, so it is safe to log.
 type Summary struct {
-	State            sdk.ResultState `json:"state"`
-	FailureClass     string          `json:"failure_class,omitempty"`
-	FailureOperation string          `json:"failure_operation,omitempty"`
-	HTTPStatus       int             `json:"http_status,omitempty"`
-	FactCount        int             `json:"fact_count"`
-	FactsByKind      map[string]int  `json:"facts_by_kind,omitempty"`
-	WarningCount     int             `json:"warning_count,omitempty"`
-	PagesFetched     int             `json:"pages_fetched,omitempty"`
-	Redactions       int             `json:"redactions,omitempty"`
-	Truncated        bool            `json:"truncated,omitempty"`
-	ResultBytes      int             `json:"result_bytes,omitempty"`
-	FreshnessHint    string          `json:"freshness_hint,omitempty"`
-	DurationMS       int64           `json:"duration_ms"`
+	State            sdk.ResultState    `json:"state"`
+	FailureClass     string             `json:"failure_class,omitempty"`
+	FailureOperation string             `json:"failure_operation,omitempty"`
+	HTTPStatus       int                `json:"http_status,omitempty"`
+	FactCount        int                `json:"fact_count"`
+	FactsByKind      map[string]int     `json:"facts_by_kind,omitempty"`
+	WarningCount     int                `json:"warning_count,omitempty"`
+	PagesFetched     int                `json:"pages_fetched,omitempty"`
+	Redactions       int                `json:"redactions,omitempty"`
+	DeadlineSkips    int                `json:"deadline_skips,omitempty"`
+	Truncated        bool               `json:"truncated,omitempty"`
+	ResultBytes      int                `json:"result_bytes,omitempty"`
+	MaxResultBytes   int                `json:"max_result_bytes,omitempty"`
+	FreshnessHint    string             `json:"freshness_hint,omitempty"`
+	DurationMS       int64              `json:"duration_ms"`
+	Metrics          map[string]float64 `json:"metrics,omitempty"`
 }
 
 func (h Handler) getenv(key string) string {
@@ -102,6 +108,12 @@ func clampedDeadlineTimeout(now, deadline time.Time) (time.Duration, bool) {
 func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summary) {
 	claim := request.Claim
 	startedAt := h.now().UTC()
+	wallStart := time.Now()
+	metrics := h.Metrics
+	if metrics == nil {
+		metrics = NewMetrics()
+	}
+	effectiveMaxResultBytes := DefaultMaxResultBytes
 	if timeout, ok := clampedDeadlineTimeout(startedAt, claim.Deadline); ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, timeout)
@@ -110,6 +122,11 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 	finish := func(result sdk.Result, summary Summary) (sdk.Result, Summary) {
 		summary.State = result.State
 		summary.DurationMS = h.now().UTC().Sub(startedAt).Milliseconds()
+		if summary.MaxResultBytes <= 0 {
+			summary.MaxResultBytes = effectiveMaxResultBytes
+		}
+		metrics.ObserveClaim(summary)
+		summary.Metrics = metrics.Snapshot()
 		return result, summary
 	}
 	fail := func(class string, terminal bool, retryAfter time.Duration) (sdk.Result, Summary) {
@@ -130,13 +147,25 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 		}
 		return fail(FailureClassConfigInvalid, true, 0)
 	}
+	effectiveMaxResultBytes = config.MaxResultBytes
 	if claim.Scope.ID != config.Target.ScopeID {
 		return fail(FailureClassScopeNotConfigured, true, 0)
 	}
+	clientNow := func() time.Time {
+		if h.Now == nil {
+			return time.Now()
+		}
+		if delta := h.Now().UTC().Sub(startedAt); delta > 0 {
+			return wallStart.Add(delta)
+		}
+		return time.Now()
+	}
 	client, err := pagerduty.NewClient(pagerduty.ClientConfig{
-		BaseURL: config.Target.APIBaseURL,
-		Token:   config.Token,
-		Client:  h.HTTPClient,
+		BaseURL:   config.Target.APIBaseURL,
+		Token:     config.Token,
+		Client:    h.HTTPClient,
+		Now:       clientNow,
+		OnRequest: metrics.ObserveAPIRequest,
 	})
 	if err != nil {
 		return fail(FailureClassConfigInvalid, true, 0)
@@ -148,10 +177,28 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 		return h.providerFailure(ctx, claim, startedAt, err, finish)
 	}
 	var configEvidence pagerduty.ConfigCollectionResult
-	if config.Target.ConfigValidationEnabled {
-		configEvidence, err = client.CollectConfigEvidence(ctx, config.Target)
-		if err != nil {
-			return h.providerFailure(ctx, claim, startedAt, err, finish)
+	if config.Target.ConfigValidationEnabled || len(config.Target.AllowedServiceIDs) > 0 {
+		if ctx.Err() != nil {
+			configEvidence.Partial = true
+			configEvidence.Truncated = true
+			configEvidence.Warnings = append(configEvidence.Warnings, pagerduty.ConfigWarning{
+				ResourceClass: pagerduty.ConfigResourceClassService,
+				Reason:        pagerduty.ConfigWarningDeadlineBudget,
+			})
+		} else {
+			configEvidence, err = client.CollectConfigEvidence(ctx, config.Target)
+			if err != nil {
+				if errors.Is(err, context.DeadlineExceeded) && (len(evidence.Incidents) > 0 || len(evidence.Warnings) > 0) {
+					configEvidence.Partial = true
+					configEvidence.Truncated = true
+					configEvidence.Warnings = append(configEvidence.Warnings, pagerduty.ConfigWarning{
+						ResourceClass: pagerduty.ConfigResourceClassService,
+						Reason:        pagerduty.ConfigWarningDeadlineBudget,
+					})
+				} else {
+					return h.providerFailure(ctx, claim, startedAt, err, finish)
+				}
+			}
 		}
 	}
 
@@ -169,12 +216,14 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 	}
 
 	summary := Summary{
-		FactCount:    len(facts),
-		FactsByKind:  countByKind(facts),
-		WarningCount: len(evidence.Warnings) + len(configEvidence.Warnings),
-		PagesFetched: evidence.PagesFetched + configEvidence.PagesFetched,
-		Redactions:   configEvidence.Redactions,
-		Truncated:    evidence.Truncated || configEvidence.Truncated,
+		FactCount:      len(facts),
+		FactsByKind:    countByKind(facts),
+		WarningCount:   len(evidence.Warnings) + len(configEvidence.Warnings),
+		PagesFetched:   evidence.PagesFetched + configEvidence.PagesFetched,
+		Redactions:     configEvidence.Redactions,
+		DeadlineSkips:  evidence.DeadlineSkips,
+		Truncated:      evidence.Truncated || configEvidence.Truncated,
+		MaxResultBytes: config.MaxResultBytes,
 	}
 	hint := pagerduty.FreshnessHint(facts)
 	summary.FreshnessHint = hint

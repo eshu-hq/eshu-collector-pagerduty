@@ -18,6 +18,10 @@ type incidentListResponse struct {
 	More bool `json:"more"`
 }
 
+type alertCountsJSON struct {
+	All *int `json:"all"`
+}
+
 type incidentJSON struct {
 	ID               string           `json:"id"`
 	IncidentNumber   any              `json:"incident_number"`
@@ -29,6 +33,7 @@ type incidentJSON struct {
 	EscalationPolicy referenceJSON    `json:"escalation_policy"`
 	Teams            []referenceJSON  `json:"teams"`
 	Assignments      []assignmentJSON `json:"assignments"`
+	AlertCounts      *alertCountsJSON `json:"alert_counts"`
 	CreatedAt        string           `json:"created_at"`
 	UpdatedAt        string           `json:"updated_at"`
 	ResolvedAt       string           `json:"resolved_at"`
@@ -90,6 +95,11 @@ type linkJSON struct {
 func normalizeIncidents(input []incidentJSON) []Incident {
 	out := make([]Incident, 0, len(input))
 	for _, incident := range input {
+		var alertCount *int
+		if incident.AlertCounts != nil && incident.AlertCounts.All != nil && *incident.AlertCounts.All >= 0 {
+			v := *incident.AlertCounts.All
+			alertCount = &v
+		}
 		out = append(out, Incident{
 			ID:             strings.TrimSpace(incident.ID),
 			IncidentNumber: int64FromAny(incident.IncidentNumber),
@@ -101,6 +111,7 @@ func normalizeIncidents(input []incidentJSON) []Incident {
 			Escalation:     normalizeReference(incident.EscalationPolicy),
 			Teams:          normalizeReferences(incident.Teams),
 			Assignments:    normalizeAssignments(incident.Assignments),
+			AlertCount:     alertCount,
 			CreatedAt:      parseTime(incident.CreatedAt),
 			UpdatedAt:      parseTime(incident.UpdatedAt),
 			ResolvedAt:     parseTime(incident.ResolvedAt),

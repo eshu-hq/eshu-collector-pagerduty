@@ -1,8 +1,9 @@
 {
-  "description": "Synthetic account: two incidents, lifecycle events, related change events, two services, and integrations that carry provider keys.",
+  "description": "Synthetic account: two incidents, lifecycle events, alerts, related and standalone change events, technical and business services, integrations with redacted keys, vendors, teams, escalation policies, schedules with current on-calls, and service dependencies.",
   "responses": [
     {
       "path": "/incidents",
+      "has_statuses": false,
       "body": {
         "more": false,
         "incidents": [
@@ -22,6 +23,25 @@
             "resolved_at": "2026-10-20T11:00:00Z",
             "html_url": "https://example.invalid/incidents/PINC1?token=do-not-keep&view=timeline"
           },
+          {
+            "id": "PINC2",
+            "incident_number": "102",
+            "title": "Search index lag",
+            "status": "triggered",
+            "urgency": "low",
+            "service": {"id": "PSVC2", "type": "service_reference", "summary": "search-api"},
+            "created_at": "2026-10-20T11:30:00Z",
+            "updated_at": "2026-10-20T11:30:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/incidents",
+      "has_statuses": true,
+      "body": {
+        "more": false,
+        "incidents": [
           {
             "id": "PINC2",
             "incident_number": "102",
@@ -62,6 +82,36 @@
     },
     {"path": "/incidents/PINC2/log_entries", "body": {"more": false, "log_entries": []}},
     {
+      "path": "/incidents/PINC1/alerts",
+      "body": {
+        "more": false,
+        "alerts": [
+          {
+            "id": "PALERT1",
+            "summary": "Checkout 5xx rate above 5%",
+            "status": "resolved",
+            "severity": "critical",
+            "alert_key": "checkout-high-5xx",
+            "created_at": "2026-10-20T10:15:00Z",
+            "service": {"id": "PSVC1", "type": "service_reference", "summary": "checkout-api"},
+            "integration": {"id": "PINT1", "type": "events_api_v2_inbound_integration_reference", "summary": "Events API v2"},
+            "html_url": "https://example.invalid/alerts/PALERT1",
+            "body": {
+              "cef_details": {
+                "source_origin": "prometheus",
+                "client": "Grafana Alerting",
+                "client_url": "https://grafana.example.invalid/alerting/list?token=do-not-keep&panel=1",
+                "details": {
+                  "rule_name": "CheckoutHigh5xxRate"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {"path": "/incidents/PINC2/alerts", "body": {"more": false, "alerts": []}},
+    {
       "path": "/incidents/PINC1/related_change_events",
       "body": {
         "more": false,
@@ -83,6 +133,30 @@
     },
     {"path": "/incidents/PINC2/related_change_events", "body": {"more": false, "change_events": []}},
     {
+      "path": "/change_events",
+      "body": {
+        "more": false,
+        "change_events": [
+          {
+            "id": "PCHG1",
+            "summary": "Deploy checkout-api 2026.10.20",
+            "source": "ci-system",
+            "timestamp": "2026-10-20T10:00:00Z",
+            "html_url": "https://example.invalid/change-events/PCHG1",
+            "services": [{"id": "PSVC1", "type": "service_reference", "summary": "checkout-api"}]
+          },
+          {
+            "id": "PCHG2",
+            "summary": "Config rollout search-api",
+            "source": "gitops",
+            "timestamp": "2026-10-20T11:10:00Z",
+            "html_url": "https://example.invalid/change-events/PCHG2",
+            "services": [{"id": "PSVC2", "type": "service_reference", "summary": "search-api"}]
+          }
+        ]
+      }
+    },
+    {
       "path": "/services",
       "body": {
         "more": false,
@@ -91,6 +165,7 @@
             "id": "PSVC1",
             "name": "checkout-api",
             "summary": "checkout-api",
+            "description": "Primary checkout HTTP API",
             "status": "active",
             "alert_creation": "create_alerts_and_incidents",
             "escalation_policy": {"id": "PEP1", "type": "escalation_policy_reference"},
@@ -135,6 +210,133 @@
         ]
       }
     },
-    {"path": "/services/PSVC2/integrations", "body": {"more": false, "integrations": []}}
+    {"path": "/services/PSVC2/integrations", "body": {"more": false, "integrations": []}},
+    {
+      "path": "/vendors",
+      "body": {
+        "more": false,
+        "vendors": [
+          {"id": "PVEN1", "name": "Grafana", "summary": "Grafana"}
+        ]
+      }
+    },
+    {
+      "path": "/teams",
+      "body": {
+        "more": false,
+        "teams": [
+          {"id": "PTEAM1", "name": "Checkout", "summary": "Checkout"}
+        ]
+      }
+    },
+    {
+      "path": "/business_services",
+      "body": {
+        "more": false,
+        "business_services": [
+          {
+            "id": "PBIZ1",
+            "name": "Online Checkout",
+            "summary": "Online Checkout",
+            "description": "Customer checkout journey",
+            "point_of_contact": "Jane Doe",
+            "team": {"id": "PTEAM1", "type": "team_reference"},
+            "html_url": "https://example.invalid/business-services/PBIZ1"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/escalation_policies",
+      "body": {
+        "more": false,
+        "escalation_policies": [
+          {
+            "id": "PEP1",
+            "name": "Checkout Escalation",
+            "summary": "Checkout Escalation",
+            "description": "Primary checkout escalation chain",
+            "num_loops": 2,
+            "teams": [{"id": "PTEAM1", "type": "team_reference"}],
+            "services": [{"id": "PSVC1", "type": "service_reference"}],
+            "escalation_rules": [
+              {
+                "id": "PRULE1",
+                "escalation_delay_in_minutes": 30,
+                "targets": [
+                  {"id": "PSCHED1", "type": "schedule_reference", "summary": "Checkout Primary"},
+                  {"id": "PUSER1", "type": "user_reference", "summary": "On Call One"}
+                ]
+              }
+            ],
+            "html_url": "https://example.invalid/escalation_policies/PEP1"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/schedules",
+      "body": {
+        "more": false,
+        "schedules": [
+          {
+            "id": "PSCHED1",
+            "name": "Checkout Primary",
+            "summary": "Checkout Primary",
+            "description": "24/7 checkout rotation",
+            "time_zone": "America/New_York",
+            "teams": [{"id": "PTEAM1", "type": "team_reference"}],
+            "escalation_policies": [{"id": "PEP1", "type": "escalation_policy_reference"}],
+            "html_url": "https://example.invalid/schedules/PSCHED1"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/oncalls",
+      "body": {
+        "more": false,
+        "oncalls": [
+          {
+            "escalation_policy": {"id": "PEP1", "type": "escalation_policy_reference"},
+            "escalation_level": 1,
+            "schedule": {"id": "PSCHED1", "type": "schedule_reference"},
+            "user": {"id": "PUSER1", "type": "user_reference", "summary": "On Call One"},
+            "start": "2026-10-20T00:00:00Z",
+            "end": "2026-10-27T00:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/service_dependencies/technical_services/PSVC1",
+      "body": {
+        "relationships": [
+          {
+            "id": "PDEP1",
+            "type": "service_dependency",
+            "dependent_service": {"id": "PBIZ1", "type": "business_service_reference"},
+            "supporting_service": {"id": "PSVC1", "type": "technical_service_reference"}
+          }
+        ]
+      }
+    },
+    {
+      "path": "/service_dependencies/technical_services/PSVC2",
+      "body": {"relationships": []}
+    },
+    {
+      "path": "/service_dependencies/business_services/PBIZ1",
+      "body": {
+        "relationships": [
+          {
+            "id": "PDEP1",
+            "type": "service_dependency",
+            "dependent_service": {"id": "PBIZ1", "type": "business_service_reference"},
+            "supporting_service": {"id": "PSVC1", "type": "technical_service_reference"}
+          }
+        ]
+      }
+    }
   ]
 }

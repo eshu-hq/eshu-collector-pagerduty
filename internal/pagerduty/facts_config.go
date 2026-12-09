@@ -44,7 +44,13 @@ func NewObservedServiceFact(ctx EnvelopeContext, service ConfigService) (sdk.Fac
 	if teams := referenceIDs(service.Teams); len(teams) > 0 {
 		payload["team_references"] = teams
 	}
-	setSensitiveFingerprint(payload, "name_fingerprint", service.Summary)
+	serviceName := firstNonBlank(service.Name, service.Summary)
+	serviceType := strings.TrimSpace(service.ServiceType)
+	if serviceType == "" {
+		serviceType = ServiceTypeTechnical
+	}
+	pointOfContact := sanitizePointOfContact(service.PointOfContact)
+	setSensitiveFingerprint(payload, "name_fingerprint", firstNonBlank(service.Summary, service.Name))
 	setTimePayload(payload, "created_at", service.CreatedAt)
 	setTimePayload(payload, "updated_at", service.UpdatedAt)
 	setConfigBooleans(payload, service.Disabled, service.Deleted)
@@ -54,6 +60,8 @@ func NewObservedServiceFact(ctx EnvelopeContext, service ConfigService) (sdk.Fac
 	if value := safeSourceURI(sourceURI); value != "" {
 		payload["source_url"] = value
 	}
+	teamIDs := referenceIDs(service.Teams)
+	teamNames := referenceNames(service.Teams)
 	if err := mergeContractPayload(payload, func() (map[string]any, error) {
 		return factschema.EncodeIncidentRoutingObservedPagerDutyService(incidentv1.ObservedPagerDutyService{
 			Provider:                  ProviderPagerDuty,
@@ -66,16 +74,25 @@ func NewObservedServiceFact(ctx EnvelopeContext, service ConfigService) (sdk.Fac
 			DeclaredMatchState:        payload["declared_match_state"].(string),
 			RedactionState:            payload["redaction_state"].(string),
 			ServiceID:                 strings.TrimSpace(service.ID),
+			Name:                      optionalStringPtr(serviceName),
+			Description:               optionalStringPtr(service.Description),
+			ServiceType:               optionalStringPtr(serviceType),
+			PointOfContact:            optionalStringPtr(pointOfContact),
 			Status:                    optionalStringPtrFromPayload(payload, "status"),
 			AlertCreation:             optionalStringPtrFromPayload(payload, "alert_creation"),
 			EscalationPolicyReference: optionalStringPtrFromPayload(payload, "escalation_policy_reference"),
-			TeamReferences:            referenceIDs(service.Teams),
+			EscalationPolicyID:        optionalStringPtr(service.Escalation.ID),
+			EscalationPolicyName:      optionalStringPtr(service.Escalation.Summary),
+			TeamReferences:            teamIDs,
+			TeamIDs:                   teamIDs,
+			TeamNames:                 teamNames,
 			NameFingerprint:           optionalStringPtrFromPayload(payload, "name_fingerprint"),
 			CreatedAt:                 optionalStringPtrFromPayload(payload, "created_at"),
 			UpdatedAt:                 optionalStringPtrFromPayload(payload, "updated_at"),
 			Disabled:                  optionalBoolPtrFromPayload(payload, "disabled"),
 			Deleted:                   optionalBoolPtrFromPayload(payload, "deleted"),
 			SourceURL:                 optionalStringPtrFromPayload(payload, "source_url"),
+			SanitizedHTMLURL:          optionalStringPtr(safeSourceURI(service.HTMLURL)),
 			CollectorInstanceID:       stringPtr(ctx.CollectorInstanceID),
 		})
 	}); err != nil {
@@ -110,7 +127,12 @@ func NewObservedIntegrationFact(ctx EnvelopeContext, integration ConfigIntegrati
 	if integration.RoutingKeyRedacted {
 		payload["routing_key_redacted"] = true
 	}
-	setSensitiveFingerprint(payload, "name_fingerprint", integration.Summary)
+	integrationName := sanitizeIntegrationText(firstNonBlank(integration.Name, integration.Summary))
+	sanitizedSummary := sanitizeIntegrationText(integration.SanitizedSummary)
+	if sanitizedSummary == "" && strings.TrimSpace(integration.Summary) != "" {
+		sanitizedSummary = sanitizeIntegrationText(integration.Summary)
+	}
+	setSensitiveFingerprint(payload, "name_fingerprint", firstNonBlank(integration.Summary, integration.Name))
 	setTimePayload(payload, "created_at", integration.CreatedAt)
 	setTimePayload(payload, "updated_at", integration.UpdatedAt)
 	setConfigBooleans(payload, integration.Disabled, integration.Deleted)
@@ -132,9 +154,14 @@ func NewObservedIntegrationFact(ctx EnvelopeContext, integration ConfigIntegrati
 			DeclaredMatchState:  payload["declared_match_state"].(string),
 			RedactionState:      payload["redaction_state"].(string),
 			IntegrationID:       strings.TrimSpace(integration.ID),
+			Name:                optionalStringPtr(integrationName),
 			ServiceReference:    optionalStringPtrFromPayload(payload, "service_reference"),
+			ServiceName:         optionalStringPtr(integration.ServiceName),
 			IntegrationType:     optionalStringPtrFromPayload(payload, "integration_type"),
 			VendorReference:     optionalStringPtrFromPayload(payload, "vendor_reference"),
+			VendorID:            optionalStringPtr(integration.VendorID),
+			VendorName:          optionalStringPtr(integration.VendorName),
+			SanitizedSummary:    optionalStringPtr(sanitizedSummary),
 			RoutingKeyRedacted:  optionalBoolPtrFromPayload(payload, "routing_key_redacted"),
 			NameFingerprint:     optionalStringPtrFromPayload(payload, "name_fingerprint"),
 			CreatedAt:           optionalStringPtrFromPayload(payload, "created_at"),
@@ -251,10 +278,18 @@ func setConfigBooleans(payload map[string]any, disabled, deleted bool) {
 }
 
 func setRedactionState(payload map[string]any) {
-	for key := range payload {
-		if strings.HasSuffix(key, "_fingerprint") || strings.HasSuffix(key, "_redacted") {
-			payload["redaction_state"] = "applied"
-			return
+	for key, val := range payload {
+		if strings.HasSuffix(key, "_fingerprint") {
+			if s, ok := val.(string); ok && strings.TrimSpace(s) != "" {
+				payload["redaction_state"] = "applied"
+				return
+			}
+		}
+		if strings.HasSuffix(key, "_redacted") {
+			if applied, ok := val.(bool); ok && applied {
+				payload["redaction_state"] = "applied"
+				return
+			}
 		}
 	}
 	payload["redaction_state"] = "none"

@@ -4,8 +4,10 @@
 package collector
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +17,8 @@ import (
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
+
+var updateGolden = flag.Bool("update-golden", false, "rewrite testdata/golden from the handler output")
 
 // parityCases is testdata/parity/cases.json: the scenarios replayed through
 // both the in-tree collector (to produce testdata/golden) and this collector.
@@ -131,6 +135,10 @@ func TestParityWithInTreeCollector(t *testing.T) {
 			result, summary := handler.Handle(context.Background(), request)
 			if result.State != sdk.ResultComplete && result.State != sdk.ResultPartial {
 				t.Fatalf("State = %q (class %q), want complete or partial", result.State, summary.FailureClass)
+			}
+			if *updateGolden {
+				writeGoldenDoc(t, filepath.Join("testdata", "golden", test.Name+".json"), test.Name, result, server.URL, cases.BasePlaceholder)
+				return
 			}
 
 			// Scope and generation semantics.
@@ -253,4 +261,42 @@ func countKinds(facts []sdk.Fact) map[string]int {
 		counts[fact.Kind]++
 	}
 	return counts
+}
+
+func writeGoldenDoc(t *testing.T, path, caseName string, result sdk.Result, baseURL, placeholder string) {
+	t.Helper()
+	facts := make([]goldenFact, 0, len(result.Facts))
+	for _, fact := range result.Facts {
+		facts = append(facts, goldenFact{
+			Kind:             fact.Kind,
+			StableKey:        fact.StableKey,
+			SchemaVersion:    fact.SchemaVersion,
+			SourceConfidence: string(fact.SourceConfidence),
+			ObservedAt:       fact.ObservedAt.UTC().Format(time.RFC3339Nano),
+			ScopeID:          fact.SourceRef.ScopeID,
+			GenerationID:     fact.SourceRef.GenerationID,
+			SourceURI:        strings.ReplaceAll(fact.SourceRef.URI, baseURL, placeholder),
+			SourceRecordID:   fact.SourceRef.RecordID,
+			Payload:          normalizedPayload(t, fact.Payload, baseURL, placeholder),
+		})
+	}
+	doc := goldenDoc{
+		Case:      caseName,
+		Unchanged: false,
+		Facts:     facts,
+	}
+	doc.Scope.ID = result.Claim.Scope.ID
+	doc.Scope.Kind = result.Claim.Scope.Kind
+	doc.Generation.ID = result.Generation.ID
+	doc.Generation.ObservedAt = result.Generation.ObservedAt.UTC().Format(time.RFC3339Nano)
+	doc.Generation.FreshnessHint = result.Generation.FreshnessHint
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(doc); err != nil {
+		t.Fatalf("encode golden %s: %v", caseName, err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		t.Fatalf("write golden %s: %v", caseName, err)
+	}
 }

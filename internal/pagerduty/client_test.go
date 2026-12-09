@@ -275,8 +275,8 @@ func TestCollectIncidentEvidenceNeverSpinsOnAMalformedMoreSignal(t *testing.T) {
 	if err != nil || len(result.Incidents) != 0 {
 		t.Fatalf("result = %+v, err %v, want an empty collection", result, err)
 	}
-	if got := len(api.seen()); got != 1 {
-		t.Fatalf("requests = %d, want 1 (an empty page ends pagination)", got)
+	if got := len(api.seen()); got != 3 {
+		t.Fatalf("requests = %d, want 3 (windowed /incidents, active /incidents, standalone /change_events — each empty page ends pagination)", got)
 	}
 
 	repeat := newStubAPI(t, map[string]route{"/incidents": {body: `{"more":true,"incidents":[{"id":"PX"}]}`}, "/incidents/PX/log_entries": {body: `{}`}, "/incidents/PX/related_change_events": {body: `{}`}})
@@ -290,8 +290,8 @@ func TestCollectIncidentEvidenceNeverSpinsOnAMalformedMoreSignal(t *testing.T) {
 			incidentRequests++
 		}
 	}
-	if incidentRequests != 4 {
-		t.Fatalf("incident requests = %d, want the page bound 4", incidentRequests)
+	if incidentRequests != 8 {
+		t.Fatalf("incident requests = %d, want 8 (4 pages for windowed + 4 pages for active open incidents)", incidentRequests)
 	}
 }
 
@@ -402,8 +402,17 @@ func TestCollectConfigEvidenceHostileListedServiceIDs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CollectConfigEvidence() error = %v", err)
 	}
+	allowedPaths := map[string]bool{
+		"/services":                     true,
+		"/services/PGOOD1/integrations": true,
+		"/teams":                        true,
+		"/business_services":            true,
+		"/escalation_policies":          true,
+		"/schedules":                    true,
+		"/service_dependencies/technical_services/PGOOD1": true,
+	}
 	for _, path := range api.seen() {
-		if path != "/services" && path != "/services/PGOOD1/integrations" {
+		if !allowedPaths[path] {
 			t.Fatalf("hostile service identifier reached a request path: %q (all: %v)", path, api.seen())
 		}
 	}

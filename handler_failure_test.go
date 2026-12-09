@@ -321,18 +321,18 @@ func TestClaimDeadlineIsClampedBelowTheHostKill(t *testing.T) {
 }
 
 // TestDeadlineStopAfterPartialProgressIsRetryableNotPartial proves a deadline
-// reached after some provider calls succeeded ends as a retryable result with
-// no facts. It must not degrade to a partial generation that commits the
-// incomplete read.
+// reached mid-incident-list pagination (before the incident list completes)
+// ends as a retryable result with no facts instead of committing an incomplete
+// list read.
 func TestDeadlineStopAfterPartialProgressIsRetryableNotPartial(t *testing.T) {
 	t.Parallel()
 
-	server := newFixtureServer(t, "basic")
-	probe := &deadlineProbe{inner: server.Client(), passAfter: 2}
+	server := newFixtureServer(t, "paged")
+	probe := &deadlineProbe{inner: server.Client(), passAfter: 1}
 	handler := testHandler(nil)
 	handler.HTTPClient = probe
-	request := testRequest(testConfig(server.URL, map[string]any{"config_validation_enabled": true}))
-	request.Claim.Deadline = testObservedAt().Add(600 * time.Millisecond)
+	request := testRequest(testConfig(server.URL, nil))
+	request.Claim.Deadline = testObservedAt().Add(400 * time.Millisecond)
 
 	result, summary := handler.Handle(context.Background(), request)
 	if probe.calls <= probe.passAfter {

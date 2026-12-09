@@ -76,11 +76,19 @@ func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d dep
 		handler.HTTPClient = d.httpClient
 	}
 	result, summary := handler.Handle(signalCtx, request)
-	monitor.SetResource(collector.ResourceUse{MaxResultBytes: collector.DefaultMaxResultBytes})
+	maxResultBytes := summary.MaxResultBytes
+	if maxResultBytes <= 0 {
+		maxResultBytes = collector.DefaultMaxResultBytes
+	}
+	monitor.SetResource(collector.ResourceUse{MaxResultBytes: maxResultBytes})
 	if summary.FailureClass != "" {
 		monitor.ObserveFailure(summary.FailureClass)
 	} else {
-		monitor.ObserveSuccess(summary.FreshnessHint, time.Now().UTC())
+		now := time.Now
+		if d.now != nil {
+			now = d.now
+		}
+		monitor.ObserveSuccess(summary.FreshnessHint, now().UTC())
 	}
 	logSummary(stderr, monitor, summary)
 

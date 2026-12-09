@@ -32,9 +32,13 @@ func FactKinds() []string {
 	return []string{
 		pagerduty.FactKindIncidentRecord,
 		pagerduty.FactKindLifecycleEvent,
+		pagerduty.FactKindIncidentAlert,
 		pagerduty.FactKindChangeRecord,
 		pagerduty.FactKindObservedService,
 		pagerduty.FactKindObservedIntegration,
+		pagerduty.FactKindObservedEscalationPolicy,
+		pagerduty.FactKindObservedSchedule,
+		pagerduty.FactKindObservedServiceDependency,
 		pagerduty.FactKindCoverageWarning,
 	}
 }

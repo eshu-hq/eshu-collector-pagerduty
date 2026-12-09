@@ -104,11 +104,12 @@ func testHandler(client *http.Client) Handler {
 
 // fixtureResponse is one recorded API response.
 type fixtureResponse struct {
-	Path   string            `json:"path"`
-	Offset int               `json:"offset"`
-	Status int               `json:"status"`
-	Header map[string]string `json:"header"`
-	Body   json.RawMessage   `json:"body"`
+	Path      string            `json:"path"`
+	Offset    int               `json:"offset"`
+	HasStatus *bool             `json:"has_statuses,omitempty"`
+	Status    int               `json:"status"`
+	Header    map[string]string `json:"header"`
+	Body      json.RawMessage   `json:"body"`
 }
 
 type fixtureFile struct {
@@ -157,8 +158,12 @@ func newFixtureServer(t *testing.T, name string) *fixtureServer {
 		if raw := r.URL.Query().Get("offset"); raw != "" {
 			offset, _ = strconv.Atoi(raw)
 		}
+		hasStatuses := len(r.URL.Query()["statuses[]"]) > 0
 		for _, response := range fixture.Responses {
 			if response.Path != r.URL.Path || response.Offset != offset {
+				continue
+			}
+			if response.HasStatus != nil && *response.HasStatus != hasStatuses {
 				continue
 			}
 			for key, value := range response.Header {

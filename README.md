@@ -46,7 +46,7 @@ Keep [config.example.yaml](config.example.yaml), [grant.example.json](grant.exam
 
 ## A note on scope
 
-One activation covers one PagerDuty account, and the incident sweep does two API calls per incident inside your lookback window. That's the number to keep in your head when you size leases for a busy account. Service and integration reads stay off until you opt in, so a first activation can stay lean and grow when you're ready.
+One activation covers one PagerDuty account, querying windowed incidents, active open incidents, standalone change events, and per-incident log entries, related change events, and credential-redacted alerts. Service, escalation policy, schedule/on-call, and dependency reads run when `config_validation_enabled` is true or `allowed_service_ids` is set.
 
 Manifest version today is `0.1.4` for collector kind `pagerduty`.
 Exact SDK pins and the release flow sit in [docs/guides/operations.md](docs/guides/operations.md).

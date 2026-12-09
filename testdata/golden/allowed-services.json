@@ -1,15 +1,33 @@
 {
   "case": "allowed-services",
+  "scope": {
+    "id": "pagerduty:account:synthetic-1",
+    "kind": "pagerduty_account"
+  },
+  "generation": {
+    "id": "generation-1",
+    "observed_at": "2026-10-20T12:00:00Z",
+    "freshness_hint": "0fbf79b49f4a914a066d46124fa2840c3ec4d8b6d00f61250b90b402819f2438",
+    "trusted_deletion": false
+  },
+  "unchanged": false,
   "facts": [
     {
-      "generation_id": "generation-1",
       "kind": "incident_routing.observed_pagerduty_service",
+      "stable_key": "ed76bd4230a68ed96697771adcfb44d5a6fa593f6e6825165f4aa1e9c1f83651",
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
       "observed_at": "2026-10-20T12:00:00Z",
+      "scope_id": "pagerduty:account:synthetic-1",
+      "generation_id": "generation-1",
+      "source_uri": "https://pagerduty.example.invalid",
+      "source_record_id": "PSVC1",
       "payload": {
         "alert_creation": "create_incidents",
         "collector_instance_id": "pagerduty-primary",
         "created_at": "2025-01-10T09:00:00Z",
         "declared_match_state": "not_compared",
+        "name": "checkout-api",
         "name_fingerprint": "sha256:d737056eff789f916ba6eed388879a67ea8ae501eb9ccdd185ddcc9cd7daafb3",
         "outcome": "observed",
         "provider": "pagerduty",
@@ -18,22 +36,23 @@
         "resource_class": "service",
         "scope_id": "pagerduty:account:synthetic-1",
         "service_id": "PSVC1",
+        "service_type": "service",
         "source_class": "observed",
         "source_kind": "pagerduty_api",
         "source_url": "https://pagerduty.example.invalid",
         "status": "active"
-      },
-      "schema_version": "1.0.0",
-      "scope_id": "pagerduty:account:synthetic-1",
-      "source_confidence": "reported",
-      "source_record_id": "PSVC1",
-      "source_uri": "https://pagerduty.example.invalid",
-      "stable_key": "ed76bd4230a68ed96697771adcfb44d5a6fa593f6e6825165f4aa1e9c1f83651"
+      }
     },
     {
-      "generation_id": "generation-1",
       "kind": "incident_routing.observed_pagerduty_integration",
+      "stable_key": "f5861e4a474ef5fab8b7562f03332156ccf3ac4081e9012206fd51cc7cb428d9",
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
       "observed_at": "2026-10-20T12:00:00Z",
+      "scope_id": "pagerduty:account:synthetic-1",
+      "generation_id": "generation-1",
+      "source_uri": "https://pagerduty.example.invalid",
+      "source_record_id": "PINT1",
       "payload": {
         "collector_instance_id": "pagerduty-primary",
         "declared_match_state": "not_compared",
@@ -46,22 +65,23 @@
         "resource_class": "service_integration",
         "routing_key_redacted": true,
         "scope_id": "pagerduty:account:synthetic-1",
+        "service_name": "checkout-api",
         "service_reference": "PSVC1",
         "source_class": "observed",
         "source_kind": "pagerduty_api",
         "source_url": "https://pagerduty.example.invalid"
-      },
-      "schema_version": "1.0.0",
-      "scope_id": "pagerduty:account:synthetic-1",
-      "source_confidence": "reported",
-      "source_record_id": "PINT1",
-      "source_uri": "https://pagerduty.example.invalid",
-      "stable_key": "f5861e4a474ef5fab8b7562f03332156ccf3ac4081e9012206fd51cc7cb428d9"
+      }
     },
     {
-      "generation_id": "generation-1",
       "kind": "incident_routing.coverage_warning",
+      "stable_key": "cf63c139afa5eafe356ae43d7a3499b0645c7a628b1cdecdb347bafd6ef21931",
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
       "observed_at": "2026-10-20T12:00:00Z",
+      "scope_id": "pagerduty:account:synthetic-1",
+      "generation_id": "generation-1",
+      "source_uri": "https://pagerduty.example.invalid",
+      "source_record_id": "PSVC403",
       "payload": {
         "collector_instance_id": "pagerduty-primary",
         "declared_match_state": "not_compared",
@@ -74,18 +94,18 @@
         "scope_id": "pagerduty:account:synthetic-1",
         "source_class": "observed",
         "source_kind": "pagerduty_api"
-      },
-      "schema_version": "1.0.0",
-      "scope_id": "pagerduty:account:synthetic-1",
-      "source_confidence": "reported",
-      "source_record_id": "PSVC403",
-      "source_uri": "https://pagerduty.example.invalid",
-      "stable_key": "cf63c139afa5eafe356ae43d7a3499b0645c7a628b1cdecdb347bafd6ef21931"
+      }
     },
     {
-      "generation_id": "generation-1",
       "kind": "incident_routing.coverage_warning",
+      "stable_key": "b2a4061d074137866d4ea8436556abf43cf3c4a8e61ab78ad52c415d90195a94",
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
       "observed_at": "2026-10-20T12:00:00Z",
+      "scope_id": "pagerduty:account:synthetic-1",
+      "generation_id": "generation-1",
+      "source_uri": "https://pagerduty.example.invalid",
+      "source_record_id": "PSVC404",
       "payload": {
         "collector_instance_id": "pagerduty-primary",
         "declared_match_state": "not_compared",
@@ -98,24 +118,7 @@
         "scope_id": "pagerduty:account:synthetic-1",
         "source_class": "observed",
         "source_kind": "pagerduty_api"
-      },
-      "schema_version": "1.0.0",
-      "scope_id": "pagerduty:account:synthetic-1",
-      "source_confidence": "reported",
-      "source_record_id": "PSVC404",
-      "source_uri": "https://pagerduty.example.invalid",
-      "stable_key": "b2a4061d074137866d4ea8436556abf43cf3c4a8e61ab78ad52c415d90195a94"
+      }
     }
-  ],
-  "generation": {
-    "freshness_hint": "b8b6f85ed6039c55279713f296c66887c84a0720bb4b5312879049214cc0c09d",
-    "id": "generation-1",
-    "observed_at": "2026-10-20T12:00:00Z",
-    "trusted_deletion": false
-  },
-  "scope": {
-    "id": "pagerduty:account:synthetic-1",
-    "kind": "pagerduty_account"
-  },
-  "unchanged": false
+  ]
 }

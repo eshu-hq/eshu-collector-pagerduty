@@ -1,6 +1,7 @@
 {
   "description": "Synthetic account whose incident list keeps reporting more pages, to exercise the page and record bounds.",
   "responses": [
+    {"path": "/incidents", "has_statuses": true, "body": {"more": false, "incidents": []}},
     {"path": "/incidents", "offset": 0, "body": {"more": true, "incidents": [
       {"id": "PINC10", "incident_number": 10, "title": "one", "status": "resolved", "urgency": "low", "service": {"id": "PSVC1", "type": "service_reference", "summary": "svc"}, "created_at": "2026-10-20T08:00:00Z"},
       {"id": "PINC11", "incident_number": 11, "title": "two", "status": "resolved", "urgency": "low", "service": {"id": "PSVC1", "type": "service_reference", "summary": "svc"}, "created_at": "2026-10-20T08:10:00Z"}
@@ -21,6 +22,7 @@
     {"path": "/incidents/PINC11/related_change_events", "body": {"more": false, "change_events": []}},
     {"path": "/incidents/PINC12/related_change_events", "body": {"more": false, "change_events": []}},
     {"path": "/incidents/PINC13/related_change_events", "body": {"more": false, "change_events": []}},
-    {"path": "/incidents/PINC14/related_change_events", "body": {"more": false, "change_events": []}}
+    {"path": "/incidents/PINC14/related_change_events", "body": {"more": false, "change_events": []}},
+    {"path": "/change_events", "body": {"more": false, "change_events": []}}
   ]
 }

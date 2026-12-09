@@ -29,6 +29,12 @@ spec:
         - 1.0.0
       sourceConfidence:
         - reported
+    - kind: incident.alert
+      payloadSchemaRef: incident.alert
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
     - kind: change.record
       payloadSchemaRef: change.record
       schemaVersions:
@@ -43,6 +49,24 @@ spec:
         - reported
     - kind: incident_routing.observed_pagerduty_integration
       payloadSchemaRef: incident_routing.observed_pagerduty_integration
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
+    - kind: incident_routing.observed_pagerduty_escalation_policy
+      payloadSchemaRef: incident_routing.observed_pagerduty_escalation_policy
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
+    - kind: incident_routing.observed_pagerduty_schedule
+      payloadSchemaRef: incident_routing.observed_pagerduty_schedule
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
+    - kind: incident_routing.observed_pagerduty_service_dependency
+      payloadSchemaRef: incident_routing.observed_pagerduty_service_dependency
       schemaVersions:
         - 1.0.0
       sourceConfidence:
