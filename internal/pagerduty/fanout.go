@@ -309,7 +309,7 @@ func (c *Client) fetchIncidentChildren(
 	out.logs, out.logPages, out.logTrunc = logs, logPages, logTrunc
 	out.changes, out.chgPages, out.chgTrunc = changes, chgPages, chgTrunc
 	out.alerts, out.alertPages, out.alertTrunc = alerts, alertPages, alertTrunc
-	out.alertsOK = len(alertWarn) == 0 && alertPages > 0
+	out.alertsOK = alertPages > 0
 	out.logWarn, out.chgWarn, out.alertWarn = logWarn, chgWarn, alertWarn
 	return out
 }

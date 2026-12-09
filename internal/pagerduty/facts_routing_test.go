@@ -48,8 +48,11 @@ func TestNewIncidentAlertFactRoundTripAndValidation(t *testing.T) {
 	if decoded.RuleName == nil || *decoded.RuleName != "CheckoutHigh5xxRate" {
 		t.Errorf("rule_name = %v, want CheckoutHigh5xxRate", decoded.RuleName)
 	}
-	if decoded.SanitizedSourceURL == nil || *decoded.SanitizedSourceURL != "https://grafana.example.invalid/alert?id=1" {
-		t.Errorf("sanitized_source_url = %v", decoded.SanitizedSourceURL)
+	if decoded.SanitizedSourceURL == nil || *decoded.SanitizedSourceURL != "https://grafana.example.invalid/alert" {
+		t.Errorf("sanitized_source_url = %v, want query-stripped URL", decoded.SanitizedSourceURL)
+	}
+	if fact.SourceRef.URI != "https://grafana.example.invalid/alert" {
+		t.Errorf("alert source_ref.uri = %q, want query-stripped URL", fact.SourceRef.URI)
 	}
 	if strings.Contains(toJSON(t, fact.Payload), "pd-secret-routing-key-canary") {
 		t.Fatal("alert fact leaked routing key canary")
@@ -95,7 +98,7 @@ func TestNewObservedEscalationPolicyFactRoundTripAndValidation(t *testing.T) {
 				EscalationDelayInMinutes: &neg,
 			},
 		},
-		HTMLURL: "https://example.invalid/escalation_policies/PEP1?token=secret",
+		HTMLURL: "https://example.invalid/escalation_policies/PEP1?token=secret&view=1#top",
 	})
 	if err != nil {
 		t.Fatalf("NewObservedEscalationPolicyFact() error = %v", err)
@@ -107,6 +110,9 @@ func TestNewObservedEscalationPolicyFactRoundTripAndValidation(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("DecodeIncidentRoutingObservedPagerDutyEscalationPolicy() error = %v", err)
+	}
+	if decoded.SanitizedHTMLURL == nil || *decoded.SanitizedHTMLURL != "https://example.invalid/escalation_policies/PEP1" {
+		t.Errorf("policy sanitized_html_url = %v, want query-stripped URL", decoded.SanitizedHTMLURL)
 	}
 	if decoded.PolicyID != "PEP1" || decoded.NumLoops == nil || *decoded.NumLoops != 2 {
 		t.Fatalf("decoded policy = %+v", decoded)
@@ -158,7 +164,7 @@ func TestNewObservedScheduleFactRoundTripAndValidation(t *testing.T) {
 			},
 			{}, // blank skipped
 		},
-		HTMLURL: "https://example.invalid/schedules/PSCHED1",
+		HTMLURL: "https://example.invalid/schedules/PSCHED1?view=calendar&wh=abc#now",
 	})
 	if err != nil {
 		t.Fatalf("NewObservedScheduleFact() error = %v", err)
@@ -170,6 +176,9 @@ func TestNewObservedScheduleFactRoundTripAndValidation(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("DecodeIncidentRoutingObservedPagerDutySchedule() error = %v", err)
+	}
+	if decoded.SanitizedHTMLURL == nil || *decoded.SanitizedHTMLURL != "https://example.invalid/schedules/PSCHED1" {
+		t.Errorf("schedule sanitized_html_url = %v, want query-stripped URL", decoded.SanitizedHTMLURL)
 	}
 	if len(decoded.CurrentOnCalls) != 2 {
 		t.Fatalf("current_on_calls = %+v, want 2", decoded.CurrentOnCalls)

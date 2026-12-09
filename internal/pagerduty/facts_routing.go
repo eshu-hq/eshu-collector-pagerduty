@@ -34,7 +34,7 @@ func NewIncidentAlertFact(ctx EnvelopeContext, alert IncidentAlert) (sdk.Fact, e
 		"incident_id": incidentID,
 		"alert_id":    alertID,
 	})
-	sanitizedURL := safeSourceURI(alert.SourceURL)
+	sanitizedURL := strictSourceURI(alert.SourceURL)
 	payload, err := factschema.EncodeIncidentAlert(incidentv1.IncidentAlert{
 		Provider:            ProviderPagerDuty,
 		AlertID:             alertID,
@@ -55,7 +55,7 @@ func NewIncidentAlertFact(ctx EnvelopeContext, alert IncidentAlert) (sdk.Fact, e
 	if err != nil {
 		return sdk.Fact{}, fmt.Errorf("encode incident alert: %w", err)
 	}
-	return newFact(ctx, FactKindIncidentAlert, stableKey, payload, firstNonBlank(sanitizedURL, ctx.SourceURI), alertID, nil)
+	return newFact(ctx, FactKindIncidentAlert, stableKey, payload, firstNonBlank(sanitizedURL, strictSourceURI(ctx.SourceURI)), alertID, nil)
 }
 
 // NewObservedEscalationPolicyFact converts one live PagerDuty escalation policy
@@ -98,7 +98,7 @@ func NewObservedEscalationPolicyFact(ctx EnvelopeContext, policy EscalationPolic
 			Targets:                  targets,
 		})
 	}
-	sanitizedURL := safeSourceURI(policy.HTMLURL)
+	sanitizedURL := strictSourceURI(policy.HTMLURL)
 	payload, err := factschema.EncodeIncidentRoutingObservedPagerDutyEscalationPolicy(incidentv1.ObservedPagerDutyEscalationPolicy{
 		Provider:            ProviderPagerDuty,
 		PolicyID:            policyID,
@@ -117,7 +117,7 @@ func NewObservedEscalationPolicyFact(ctx EnvelopeContext, policy EscalationPolic
 		return sdk.Fact{}, fmt.Errorf("encode observed escalation policy: %w", err)
 	}
 	stableKey := providerStableKey(FactKindObservedEscalationPolicy, ctx.ScopeID, policyID)
-	return newFact(ctx, FactKindObservedEscalationPolicy, stableKey, payload, firstNonBlank(sanitizedURL, ctx.SourceURI), policyID, nil)
+	return newFact(ctx, FactKindObservedEscalationPolicy, stableKey, payload, firstNonBlank(sanitizedURL, strictSourceURI(ctx.SourceURI)), policyID, nil)
 }
 
 // NewObservedScheduleFact converts one live PagerDuty on-call schedule and its
@@ -156,7 +156,7 @@ func NewObservedScheduleFact(ctx EnvelopeContext, schedule Schedule) (sdk.Fact, 
 			End:                optionalStringPtr(timeString(oc.End)),
 		})
 	}
-	sanitizedURL := safeSourceURI(schedule.HTMLURL)
+	sanitizedURL := strictSourceURI(schedule.HTMLURL)
 	payload, err := factschema.EncodeIncidentRoutingObservedPagerDutySchedule(incidentv1.ObservedPagerDutySchedule{
 		Provider:            ProviderPagerDuty,
 		ScheduleID:          scheduleID,
@@ -174,7 +174,7 @@ func NewObservedScheduleFact(ctx EnvelopeContext, schedule Schedule) (sdk.Fact, 
 		return sdk.Fact{}, fmt.Errorf("encode observed schedule: %w", err)
 	}
 	stableKey := providerStableKey(FactKindObservedSchedule, ctx.ScopeID, scheduleID)
-	return newFact(ctx, FactKindObservedSchedule, stableKey, payload, firstNonBlank(sanitizedURL, ctx.SourceURI), scheduleID, nil)
+	return newFact(ctx, FactKindObservedSchedule, stableKey, payload, firstNonBlank(sanitizedURL, strictSourceURI(ctx.SourceURI)), scheduleID, nil)
 }
 
 // NewObservedServiceDependencyFact converts one live PagerDuty service

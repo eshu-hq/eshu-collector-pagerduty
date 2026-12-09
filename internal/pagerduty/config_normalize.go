@@ -118,14 +118,19 @@ func normalizeConfigIntegration(serviceID string, input integrationJSON) (Config
 	}
 	status := strings.TrimSpace(input.Status)
 	rawSummary := firstNonBlank(input.Summary, input.Name)
+	var nameFingerprint string
+	if rawSummary != "" {
+		nameFingerprint = configFingerprint(rawSummary)
+	}
 	name := sanitizeIntegrationText(firstNonBlank(input.Name, input.Summary), secrets...)
-	sanitizedSummary := sanitizeIntegrationText(strings.TrimSpace(input.Summary), secrets...)
+	sanitizedSummary := sanitizeIntegrationText(rawSummary, secrets...)
 	return ConfigIntegration{
 		ID:                 strings.TrimSpace(input.ID),
 		ServiceID:          strings.TrimSpace(serviceID),
 		Name:               name,
-		Summary:            rawSummary,
+		Summary:            sanitizedSummary,
 		SanitizedSummary:   sanitizedSummary,
+		NameFingerprint:    nameFingerprint,
 		Type:               strings.TrimSpace(input.Type),
 		VendorID:           strings.TrimSpace(input.Vendor.ID),
 		VendorName:         strings.TrimSpace(input.Vendor.Summary),

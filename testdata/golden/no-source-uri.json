@@ -7,7 +7,7 @@
   "generation": {
     "id": "generation-1",
     "observed_at": "2026-10-20T12:00:00Z",
-    "freshness_hint": "76206d797c53d8b1c54311972511be484ff7ce86f23fd1105e4b762dd741a12c",
+    "freshness_hint": "8c65c228947f7b336479b722b6c0e63c0e2076669ac21368434133c6421a3e43",
     "trusted_deletion": false
   },
   "unchanged": false,
@@ -51,7 +51,7 @@
         "provider": "pagerduty",
         "provider_incident_id": "PINC1",
         "resolved_at": "2026-10-20T11:00:00Z",
-        "sanitized_html_url": "https://example.invalid/incidents/PINC1?view=timeline",
+        "sanitized_html_url": "https://example.invalid/incidents/PINC1",
         "service": {
           "id": "PSVC1",
           "summary": "checkout-api",
@@ -143,7 +143,7 @@
       "observed_at": "2026-10-20T12:00:00Z",
       "scope_id": "pagerduty:account:synthetic-1",
       "generation_id": "generation-1",
-      "source_uri": "https://grafana.example.invalid/alerting/list?panel=1",
+      "source_uri": "https://grafana.example.invalid/alerting/list",
       "source_record_id": "PALERT1",
       "payload": {
         "alert_id": "PALERT1",
@@ -154,7 +154,7 @@
         "integration_name": "Events API v2",
         "provider": "pagerduty",
         "rule_name": "CheckoutHigh5xxRate",
-        "sanitized_source_url": "https://grafana.example.invalid/alerting/list?panel=1",
+        "sanitized_source_url": "https://grafana.example.invalid/alerting/list",
         "service_id": "PSVC1",
         "service_name": "checkout-api",
         "severity": "critical",

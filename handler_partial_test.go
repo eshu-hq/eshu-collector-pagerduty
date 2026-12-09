@@ -160,7 +160,7 @@ func TestHandleConfigEvidenceIsOptIn(t *testing.T) {
 // TestResultsPassSDKConformanceForEveryProductionKind proves every fixture
 // result is accepted by the public conformance harness with payload-schema
 // validation against the pinned fixture pack, and that together the fixtures
-// exercise all six production kinds.
+// exercise all ten production kinds.
 func TestResultsPassSDKConformanceForEveryProductionKind(t *testing.T) {
 	t.Parallel()
 

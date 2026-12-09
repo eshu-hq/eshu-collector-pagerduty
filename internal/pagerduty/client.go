@@ -62,9 +62,10 @@ type Client struct {
 	// bucket, and fanout tests opt out explicitly).
 	limiter *requestLimiter
 
-	vendorMu     sync.Mutex
-	vendorLoaded bool
-	vendorNames  map[string]string
+	vendorMu        sync.Mutex
+	vendorLoaded    bool
+	vendorTruncated bool
+	vendorNames     map[string]string
 }
 
 // NewClient validates configuration and returns a PagerDuty REST client.
@@ -179,9 +180,7 @@ func (c *Client) CollectIncidentEvidence(
 		result.Truncated = true
 	}
 
-	if ctx.Err() == nil {
-		c.collectStandaloneChanges(ctx, target, window, bounds, &result)
-	}
+	c.collectStandaloneChanges(ctx, target, window, bounds, &result)
 	return result, nil
 }
 
@@ -192,10 +191,26 @@ func (c *Client) collectStandaloneChanges(
 	bounds paginationBounds,
 	result *CollectionResult,
 ) {
+	if ctx.Err() != nil {
+		result.Truncated = true
+		result.Warnings = append(result.Warnings, ConfigWarning{
+			ResourceClass: ConfigResourceClassChangeEvent,
+			Reason:        ConfigWarningDeadlineBudget,
+		})
+		return
+	}
 	changes, pages, truncated, err := c.listStandaloneChangeEvents(ctx, target, window, bounds)
 	result.PagesFetched += pages
 	if err != nil {
-		if ctx.Err() != nil || isNotFoundError(err) {
+		if ctx.Err() != nil {
+			result.Truncated = true
+			result.Warnings = append(result.Warnings, ConfigWarning{
+				ResourceClass: ConfigResourceClassChangeEvent,
+				Reason:        ConfigWarningDeadlineBudget,
+			})
+			return
+		}
+		if isNotFoundError(err) {
 			return
 		}
 		if warning, ok := configWarningFromError(ConfigResourceClassChangeEvent, "", err); ok {

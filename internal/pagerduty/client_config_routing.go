@@ -19,6 +19,8 @@ func (c *Client) collectRoutingConfig(
 	bounds paginationBounds,
 	result *ConfigCollectionResult,
 ) error {
+	defer hydrateConfigMetadata(result)
+
 	if hasVendorID(result.Integrations) {
 		if ctx.Err() != nil {
 			markConfigDeadlinePartial(result)
@@ -185,7 +187,6 @@ func (c *Client) collectRoutingConfig(
 	if err := c.collectServiceDependencies(ctx, result); err != nil {
 		return err
 	}
-	hydrateConfigMetadata(result)
 	return nil
 }
 

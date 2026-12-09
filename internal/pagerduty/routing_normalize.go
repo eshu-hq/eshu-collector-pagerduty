@@ -221,7 +221,7 @@ func normalizeEscalationPolicies(input []escalationPolicyJSON) []EscalationPolic
 			Teams:       normalizeReferences(p.Teams),
 			Services:    normalizeReferences(p.Services),
 			Rules:       rules,
-			HTMLURL:     safeSourceURI(p.HTMLURL),
+			HTMLURL:     strictSourceURI(p.HTMLURL),
 		})
 	}
 	return out
@@ -262,7 +262,7 @@ func normalizeSchedules(input []scheduleJSON, oncalls []oncallJSON) []Schedule {
 			Teams:              normalizeReferences(s.Teams),
 			EscalationPolicies: normalizeReferences(s.EscalationPolicies),
 			CurrentOnCalls:     bySchedule[id],
-			HTMLURL:            safeSourceURI(s.HTMLURL),
+			HTMLURL:            strictSourceURI(s.HTMLURL),
 		})
 	}
 	return out
@@ -276,12 +276,28 @@ func normalizeBusinessServices(input []businessServiceJSON) []ConfigService {
 			continue
 		}
 		var teams []Reference
-		if bs.Team != nil {
-			if ref := normalizeReference(*bs.Team); ref.ID != "" || ref.Summary != "" {
-				teams = append(teams, ref)
+		seenTeams := map[string]int{}
+		addTeam := func(ref Reference) {
+			if ref.ID == "" && ref.Summary == "" {
+				return
 			}
+			if ref.ID != "" {
+				if idx, dup := seenTeams[ref.ID]; dup {
+					if teams[idx].Summary == "" && ref.Summary != "" {
+						teams[idx].Summary = ref.Summary
+					}
+					return
+				}
+				seenTeams[ref.ID] = len(teams)
+			}
+			teams = append(teams, ref)
 		}
-		teams = append(teams, normalizeReferences(bs.Teams)...)
+		if bs.Team != nil {
+			addTeam(normalizeReference(*bs.Team))
+		}
+		for _, ref := range normalizeReferences(bs.Teams) {
+			addTeam(ref)
+		}
 		name := firstNonBlank(bs.Name, bs.Summary)
 		out = append(out, ConfigService{
 			ID:             id,
@@ -368,7 +384,7 @@ func normalizeIncidentAlerts(incidentID string, input []alertJSON) []IncidentAle
 			IntegrationID:   strings.TrimSpace(a.Integration.ID),
 			IntegrationName: sanitizeAlertText(a.Integration.Summary),
 			RuleName:        sanitizeAlertText(ruleName),
-			SourceURL:       safeSourceURI(firstNonBlank(a.Body.CEFDetails.ClientURL, a.HTMLURL)),
+			SourceURL:       strictSourceURI(firstNonBlank(a.Body.CEFDetails.ClientURL, a.HTMLURL)),
 			CreatedAt:       parseTime(a.CreatedAt),
 		})
 	}

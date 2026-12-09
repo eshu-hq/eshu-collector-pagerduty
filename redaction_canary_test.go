@@ -26,11 +26,14 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 	t.Parallel()
 
 	const (
-		canaryRoutingKey     = "pd-secret-routing-key-canary"
-		canaryIntegrationKey = "pd-secret-integration-key-canary"
-		canaryWebhookSecret  = "pd-webhook-secret-canary"
+		canaryRoutingKey     = "e93facc04764012d7bfb002500d5d1a6"
+		canaryIntegrationKey = "7c4a8d09ca3762af61e59520943dc264"
+		canaryWebhookSecret  = "whsec_9f8e7d6c5b4a3210fedcba9876543210"
 		canaryEmail          = "canary@private.example"
 		canaryPhone          = "+1-555-0199"
+		canaryE164Phone      = "+14155550199"
+		canaryTelPhone       = "tel:+14155550199"
+		canaryUKPhone        = "+44 7700 900123"
 		canarySMS            = "sms-canary"
 	)
 
@@ -48,7 +51,7 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 				"escalation_policy":{"id":"PEP1","type":"escalation_policy_reference","summary":"Checkout Escalation"},
 				"teams":[{"id":"PTEAM1","type":"team_reference","summary":"Checkout"}],
 				"created_at":"2026-10-20T10:00:00Z",
-				"html_url":"https://example.invalid/incidents/PINC1?routing_key=` + canaryRoutingKey + `&view=timeline"
+				"html_url":"https://example.invalid/incidents/PINC1?routing_key=` + canaryRoutingKey + `&wh=` + canaryWebhookSecret + `&contact=` + canaryEmail + `&tel=` + canaryE164Phone + `&view=timeline"
 			}]}`))
 		case "/incidents/PINC1/log_entries":
 			_, _ = w.Write([]byte(`{"more":false,"log_entries":[]}`))
@@ -57,22 +60,22 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 		case "/incidents/PINC1/alerts":
 			_, _ = w.Write([]byte(`{"more":false,"alerts":[{
 				"id":"PALERT1",
-				"summary":"High error rate routing_key=` + canaryRoutingKey + ` contact ` + canaryEmail + ` ` + canaryPhone + ` ` + canarySMS + `",
+				"summary":"High error rate routing_key=` + canaryRoutingKey + ` ` + canaryWebhookSecret + ` contact ` + canaryEmail + ` ` + canaryPhone + ` ` + canaryE164Phone + ` ` + canaryTelPhone + ` ` + canaryUKPhone + ` ` + canarySMS + `",
 				"status":"triggered","severity":"critical",
 				"alert_key":"` + canaryRoutingKey + `",
 				"created_at":"2026-10-20T10:00:00Z",
 				"service":{"id":"PSVC1","summary":"checkout-api"},
 				"integration":{"id":"PINT1","summary":"Events API v2"},
-				"html_url":"https://example.invalid/alerts/PALERT1?secret=` + canaryWebhookSecret + `",
+				"html_url":"https://example.invalid/alerts/PALERT1?wh=` + canaryWebhookSecret + `&contact=` + canaryEmail + `&tel=` + canaryE164Phone + `",
 				"body":{
 					"cef_details":{
 						"source_origin":"prometheus",
-						"client_url":"https://grafana.example.invalid/alerting?token=` + canaryWebhookSecret + `&rule=1",
+						"client_url":"https://grafana.example.invalid/alerting?wh=` + canaryWebhookSecret + `&contact=` + canaryEmail + `&tel=` + canaryE164Phone + `&rule=1",
 						"details":{
 							"rule_name":"CheckoutHigh5xxRate",
 							"routing_key":"` + canaryRoutingKey + `",
 							"webhook_secret":"` + canaryWebhookSecret + `",
-							"raw_contact":"` + canaryEmail + ` ` + canaryPhone + ` ` + canarySMS + `"
+							"raw_contact":"` + canaryEmail + ` ` + canaryPhone + ` ` + canaryE164Phone + ` ` + canarySMS + `"
 						}
 					}
 				}
@@ -83,13 +86,20 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 			_, _ = w.Write([]byte(`{"more":false,"services":[{
 				"id":"PSVC1","name":"checkout-api","description":"Checkout service","status":"active",
 				"escalation_policy":{"id":"PEP1"},"teams":[{"id":"PTEAM1"}],
-				"html_url":"https://example.invalid/services/PSVC1?integration_key=` + canaryIntegrationKey + `"
+				"html_url":"https://example.invalid/services/PSVC1?integration_key=` + canaryIntegrationKey + `&wh=` + canaryWebhookSecret + `&contact=` + canaryEmail + `"
 			}]}`))
 		case "/services/PSVC1/integrations":
 			_, _ = w.Write([]byte(`{"more":false,"integrations":[{
 				"id":"PINT1",
 				"name":"Grafana Events (` + canaryRoutingKey + `)",
 				"summary":"Webhook summary webhook_secret=` + canaryWebhookSecret + ` key=` + canaryIntegrationKey + `",
+				"type":"events_api_v2_inbound_integration",
+				"vendor":{"id":"PVEN1"},
+				"integration_key":"` + canaryIntegrationKey + `",
+				"routing_key":"` + canaryRoutingKey + `"
+			},{
+				"id":"PINT2",
+				"name":"Opaque Key Integration ` + canaryIntegrationKey + `",
 				"type":"events_api_v2_inbound_integration",
 				"vendor":{"id":"PVEN1"},
 				"integration_key":"` + canaryIntegrationKey + `",
@@ -102,21 +112,28 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 		case "/business_services":
 			_, _ = w.Write([]byte(`{"more":false,"business_services":[{
 				"id":"PBIZ1","name":"Online Checkout","description":"Customer checkout",
-				"point_of_contact":"Jane Doe (` + canaryEmail + `, ` + canaryPhone + `, ` + canarySMS + `)",
+				"point_of_contact":"Jane Doe (` + canaryEmail + `, ` + canaryPhone + `, ` + canaryE164Phone + `, ` + canarySMS + `)",
+				"team":{"id":"PTEAM1"},
+				"html_url":"https://example.invalid/business_services/PBIZ1?wh=` + canaryWebhookSecret + `&tel=` + canaryE164Phone + `"
+			},{
+				"id":"PBIZ2","name":"Payments Core","description":"Payment processing",
+				"point_of_contact":"` + canaryEmail + ` ` + canaryTelPhone + ` ` + canaryUKPhone + `",
 				"team":{"id":"PTEAM1"}
 			}]}`))
 		case "/escalation_policies":
 			_, _ = w.Write([]byte(`{"more":false,"escalation_policies":[{
 				"id":"PEP1","name":"Checkout Escalation","num_loops":1,
 				"teams":[{"id":"PTEAM1"}],"services":[{"id":"PSVC1"}],
+				"html_url":"https://example.invalid/escalation_policies/PEP1?wh=` + canaryWebhookSecret + `&contact=` + canaryEmail + `",
 				"escalation_rules":[{"id":"R1","escalation_delay_in_minutes":15,"targets":[
-					{"id":"PUSER1","type":"user_reference","summary":"Alice Smith (` + canaryEmail + `, ` + canaryPhone + `, ` + canarySMS + `)"}
+					{"id":"PUSER1","type":"user_reference","summary":"Alice Smith (` + canaryEmail + `, ` + canaryE164Phone + `, ` + canaryUKPhone + `, ` + canarySMS + `)"}
 				]}]
 			}]}`))
 		case "/schedules":
 			_, _ = w.Write([]byte(`{"more":false,"schedules":[{
 				"id":"PSCHED1","name":"Checkout Primary","time_zone":"UTC",
-				"teams":[{"id":"PTEAM1"}],"escalation_policies":[{"id":"PEP1"}]
+				"teams":[{"id":"PTEAM1"}],"escalation_policies":[{"id":"PEP1"}],
+				"html_url":"https://example.invalid/schedules/PSCHED1?wh=` + canaryWebhookSecret + `&tel=` + canaryE164Phone + `"
 			}]}`))
 		case "/oncalls":
 			_, _ = w.Write([]byte(`{"more":false,"oncalls":[{
@@ -124,13 +141,13 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 				"start":"2026-10-20T00:00:00Z","end":"2026-10-27T00:00:00Z",
 				"user":{
 					"id":"PUSER1",
-					"name":"Alice Smith (` + canaryEmail + ` ` + canaryPhone + ` ` + canarySMS + `)",
+					"name":"Alice Smith (` + canaryEmail + ` ` + canaryPhone + ` ` + canaryTelPhone + ` ` + canaryUKPhone + ` ` + canarySMS + `)",
 					"email":"` + canaryEmail + `",
-					"phone":"` + canaryPhone + `",
+					"phone":"` + canaryE164Phone + `",
 					"sms":"` + canarySMS + `",
 					"contact_methods":[
 						{"type":"email_contact_method","address":"` + canaryEmail + `"},
-						{"type":"phone_contact_method","address":"` + canaryPhone + `"},
+						{"type":"phone_contact_method","address":"` + canaryE164Phone + `"},
 						{"type":"sms_contact_method","address":"` + canarySMS + `"}
 					]
 				}
@@ -173,6 +190,9 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 		canaryWebhookSecret,
 		canaryEmail,
 		canaryPhone,
+		canaryE164Phone,
+		canaryTelPhone,
+		canaryUKPhone,
 		canarySMS,
 		testTokenValue,
 	}
@@ -188,19 +208,30 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 		}
 	}
 
-	// Verify safe plaintext display names and redaction markers survived.
+	// Verify safe plaintext display names, strict URL stripping, and redaction markers survived.
 	grouped := factsByKind(result)
-	foundBiz := false
+	foundBiz1, foundBiz2 := false, false
 	for _, svc := range grouped[pagerduty.FactKindObservedService] {
 		if svc.Payload["service_type"] == "business_service" {
-			foundBiz = true
-			if got := svc.Payload["point_of_contact"]; got != "Jane Doe" {
-				t.Errorf("business service point_of_contact = %v, want Jane Doe", got)
+			switch svc.Payload["service_id"] {
+			case "PBIZ1":
+				foundBiz1 = true
+				if got := svc.Payload["point_of_contact"]; got != "Jane Doe" {
+					t.Errorf("PBIZ1 point_of_contact = %v, want Jane Doe", got)
+				}
+				if got := svc.Payload["sanitized_html_url"]; got != "https://example.invalid/business_services/PBIZ1" {
+					t.Errorf("PBIZ1 sanitized_html_url = %v, want query-stripped URL", got)
+				}
+			case "PBIZ2":
+				foundBiz2 = true
+				if _, present := svc.Payload["point_of_contact"]; present {
+					t.Errorf("PBIZ2 email/phone-only point_of_contact should be omitted, got %v", svc.Payload["point_of_contact"])
+				}
 			}
 		}
 	}
-	if !foundBiz {
-		t.Fatal("missing business_service fact")
+	if !foundBiz1 || !foundBiz2 {
+		t.Fatalf("missing business_service facts: PBIZ1=%t PBIZ2=%t", foundBiz1, foundBiz2)
 	}
 
 	integ := grouped[pagerduty.FactKindObservedIntegration][0]
@@ -213,6 +244,9 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 	if len(onCalls) != 1 || onCalls[0].(map[string]any)["display_name"] != "Alice Smith" {
 		t.Errorf("schedule current_on_calls = %+v, want display_name=Alice Smith", onCalls)
 	}
+	if got := sched.Payload["sanitized_html_url"]; got != "https://example.invalid/schedules/PSCHED1" {
+		t.Errorf("schedule sanitized_html_url = %v, want query-stripped URL", got)
+	}
 
 	alert := grouped[pagerduty.FactKindIncidentAlert][0]
 	if alert.Payload["rule_name"] != "CheckoutHigh5xxRate" {
@@ -220,5 +254,11 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 	}
 	if _, present := alert.Payload["alert_key"]; present {
 		t.Errorf("credential-like alert_key should be omitted, got %v", alert.Payload["alert_key"])
+	}
+	if got := alert.Payload["sanitized_source_url"]; got != "https://grafana.example.invalid/alerting" {
+		t.Errorf("alert sanitized_source_url = %v, want query-stripped URL", got)
+	}
+	if alert.SourceRef.URI != "https://grafana.example.invalid/alerting" {
+		t.Errorf("alert source_ref.uri = %q, want query-stripped URL", alert.SourceRef.URI)
 	}
 }

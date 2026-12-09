@@ -69,7 +69,7 @@ func TestIncidentRecordFactPayloadShape(t *testing.T) {
 		ID: " PINC1 ", IncidentNumber: 7, Title: " Title ", Status: "triggered", Urgency: "high",
 		Service: Reference{ID: "PSVC1", Type: "service_reference", Summary: "svc", HTMLURL: "https://x.example.invalid/s?token=SECRET&a=1#frag"},
 		Teams:   []Reference{{ID: "PT1"}, {}},
-		HTMLURL: "https://user:SECRET@x.example.invalid/i/PINC1",
+		HTMLURL: "https://user:SECRET@x.example.invalid/i/PINC1?view=timeline&contact=a@b.example#frag",
 	})
 	if err != nil {
 		t.Fatalf("NewIncidentRecordFact() error = %v", err)
@@ -80,13 +80,15 @@ func TestIncidentRecordFactPayloadShape(t *testing.T) {
 	if fact.SourceRef.RecordID != "PINC1" || fact.SourceRef.FactKey != fact.StableKey {
 		t.Fatalf("source ref = %+v", fact.SourceRef)
 	}
-	if fact.SourceRef.URI != "https://x.example.invalid/i/PINC1" {
-		t.Fatalf("source ref URI = %q, want userinfo stripped", fact.SourceRef.URI)
+	if fact.SourceRef.URI != "https://x.example.invalid/i/PINC1?view=timeline" {
+		t.Fatalf("source ref URI = %q, want userinfo/pii stripped", fact.SourceRef.URI)
 	}
 	want := map[string]any{
 		"provider": "pagerduty", "provider_incident_id": "PINC1", "title": "Title", "status": "triggered",
 		"urgency": "high", "service_id": "PSVC1", "incident_number": float64(7),
-		"collector_instance_id": "inst-1", "resolved_at": "", "source_url": "https://x.example.invalid/i/PINC1",
+		"collector_instance_id": "inst-1", "resolved_at": "",
+		"source_url":         "https://x.example.invalid/i/PINC1?view=timeline",
+		"sanitized_html_url": "https://x.example.invalid/i/PINC1",
 	}
 	for key, value := range want {
 		if !reflect.DeepEqual(fact.Payload[key], value) {
@@ -201,14 +203,30 @@ func TestSafeSourceURI(t *testing.T) {
 		"https://x.example.invalid/p":      "https://x.example.invalid/p",
 		"https://u:p@x.example.invalid/p":  "https://x.example.invalid/p",
 		"https://x.example.invalid/p#frag": "https://x.example.invalid/p",
-		"https://x.example.invalid/p?token=1&keep=2":      "https://x.example.invalid/p?keep=2",
-		"https://x.example.invalid/p?Routing_Key=1":       "https://x.example.invalid/p",
-		"https://x.example.invalid/p?my_secret_thing=1":   "https://x.example.invalid/p",
-		"https://x.example.invalid/p?authorization=1&a=b": "https://x.example.invalid/p?a=b",
+		"https://x.example.invalid/p?token=1&keep=2":                                                      "https://x.example.invalid/p?keep=2",
+		"https://x.example.invalid/p?Routing_Key=1":                                                       "https://x.example.invalid/p",
+		"https://x.example.invalid/p?my_secret_thing=1":                                                   "https://x.example.invalid/p",
+		"https://x.example.invalid/p?authorization=1&a=b":                                                 "https://x.example.invalid/p?a=b",
+		"https://x.example.invalid/p?email=x&phone=y&tel=z&sms=1&mobile=2&contact=3&view=ok":              "https://x.example.invalid/p?view=ok",
+		"https://x.example.invalid/p?hmac=1&webhook=2&hook=3&code=4&cookie=5&session=6&bearer=7&env=prod": "https://x.example.invalid/p?env=prod",
+		"https://x.example.invalid/p?wh=whsec_1234567890abcdef&q=canary@private.example&p=%2B14155550199&k=e93facc04764012d7bfb002500d5d1a6&s=sms-canary&env=prod": "https://x.example.invalid/p?env=prod",
 	}
 	for raw, want := range tests {
 		if got := safeSourceURI(raw); got != want {
 			t.Errorf("safeSourceURI(%q) = %q, want %q", raw, got, want)
+		}
+	}
+
+	strictTests := map[string]string{
+		"":          "",
+		"not a url": "",
+		"/relative": "",
+		"https://u:p@x.example.invalid/p/q?a=1&b=2#top": "https://x.example.invalid/p/q",
+		"https://x.example.invalid/p?":                  "https://x.example.invalid/p",
+	}
+	for raw, want := range strictTests {
+		if got := strictSourceURI(raw); got != want {
+			t.Errorf("strictSourceURI(%q) = %q, want %q", raw, got, want)
 		}
 	}
 }

@@ -19,8 +19,8 @@ import (
 )
 
 // TestHandleBasicAccountEmitsEveryProductionKind proves the full synthetic
-// account yields all six core fact kinds with the expected counts, and that
-// the result identity equals the claim, as the host requires.
+// account yields the expected counts across all ten production fact kinds, and
+// that the result identity equals the claim, as the host requires.
 func TestHandleBasicAccountEmitsEveryProductionKind(t *testing.T) {
 	t.Parallel()
 

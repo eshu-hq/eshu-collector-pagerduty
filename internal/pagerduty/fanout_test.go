@@ -338,3 +338,76 @@ func TestRequestLimiterNilIsPassthrough(t *testing.T) {
 		t.Fatalf("nil take error = %v", err)
 	}
 }
+
+// TestCollectIncidentEvidenceAlertRateLimitRetryPreservesAlerts is the P1-1
+// regression test: a transient 429 on /incidents/{id}/alerts that recovers on
+// retry must preserve alerts, alert_count, triggered_by_rule, and the
+// rate_limited warning.
+func TestCollectIncidentEvidenceAlertRateLimitRetryPreservesAlerts(t *testing.T) {
+	t.Parallel()
+
+	var alertAttempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/incidents":
+			if len(r.URL.Query()["statuses[]"]) > 0 {
+				_, _ = w.Write([]byte(`{"more":false,"incidents":[]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"more":false,"incidents":[{"id":"PINC1","title":"outage","status":"triggered","created_at":"2026-10-20T10:00:00Z"}]}`))
+		case "/incidents/PINC1/log_entries":
+			_, _ = w.Write([]byte(`{"more":false,"log_entries":[]}`))
+		case "/incidents/PINC1/related_change_events":
+			_, _ = w.Write([]byte(`{"more":false,"change_events":[]}`))
+		case "/incidents/PINC1/alerts":
+			if alertAttempts.Add(1) == 1 {
+				w.Header().Set("Retry-After", "0")
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = w.Write([]byte(`{"error":"rate limited"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"more":false,"alerts":[
+				{"id":"PALERT1","summary":"High 5xx","status":"triggered","severity":"critical","body":{"cef_details":{"details":{"rule_name":"Checkout5xx"}}}},
+				{"id":"PALERT2","summary":"Latency spike","status":"triggered","severity":"warning"}
+			]}`))
+		case "/change_events":
+			_, _ = w.Write([]byte(`{"more":false,"change_events":[]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewClient(ClientConfig{BaseURL: server.URL, Token: "SYNTHETIC-TOKEN", Client: server.Client()})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	client.limiter = nil
+
+	result, err := client.CollectIncidentEvidence(context.Background(), incidentTarget(), testWindow)
+	if err != nil {
+		t.Fatalf("CollectIncidentEvidence() error = %v", err)
+	}
+	if alertAttempts.Load() != 2 {
+		t.Fatalf("alert attempts = %d, want 2 (429 then 200)", alertAttempts.Load())
+	}
+	if got := len(result.Alerts["PINC1"]); got != 2 {
+		t.Fatalf("alerts for PINC1 = %d, want 2 after retry recovery", got)
+	}
+	if result.Incidents[0].AlertCount == nil || *result.Incidents[0].AlertCount != 2 {
+		t.Errorf("incident alert_count = %v, want 2", result.Incidents[0].AlertCount)
+	}
+	if result.Incidents[0].TriggeredByRule != "Checkout5xx" {
+		t.Errorf("incident triggered_by_rule = %q, want Checkout5xx", result.Incidents[0].TriggeredByRule)
+	}
+	foundRateLimited := false
+	for _, w := range result.Warnings {
+		if w.ResourceClass == ConfigResourceClassAlert && w.ResourceID == "PINC1" && w.Reason == ConfigWarningRateLimited {
+			foundRateLimited = true
+		}
+	}
+	if !foundRateLimited {
+		t.Fatalf("warnings = %v, want alert/PINC1/rate_limited", warningKeys(result.Warnings))
+	}
+}

@@ -191,8 +191,9 @@ func (c *Client) resolveVendorNames(
 		for k, v := range c.vendorNames {
 			cloned[k] = v
 		}
+		truncated := c.vendorTruncated
 		c.vendorMu.Unlock()
-		return cloned, 0, false, nil
+		return cloned, 0, truncated, nil
 	}
 	c.vendorMu.Unlock()
 
@@ -221,6 +222,7 @@ func (c *Client) resolveVendorNames(
 	names := normalizeVendors(all)
 	c.vendorMu.Lock()
 	c.vendorNames = names
+	c.vendorTruncated = truncated
 	c.vendorLoaded = true
 	cloned := make(map[string]string, len(names))
 	for k, v := range names {

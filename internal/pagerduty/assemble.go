@@ -34,7 +34,7 @@ func BuildFacts(ctx EnvelopeContext, result CollectionResult, configResult Confi
 	}
 	integrationNames := make(map[string]string, len(configResult.Integrations))
 	for _, integ := range configResult.Integrations {
-		if name := firstNonBlank(integ.Name, integ.Summary); integ.ID != "" && name != "" {
+		if name := firstNonBlank(integ.Name, integ.SanitizedSummary); integ.ID != "" && name != "" {
 			integrationNames[integ.ID] = name
 		}
 	}
@@ -60,7 +60,7 @@ func BuildFacts(ctx EnvelopeContext, result CollectionResult, configResult Confi
 		for _, alert := range result.Alerts[hydrated.ID] {
 			hydratedAlert := hydrateAlert(alert, hydrated, serviceNames, integrationNames)
 			alertCtx := ctx
-			alertCtx.SourceURI = firstNonBlank(hydratedAlert.SourceURL, hydrated.HTMLURL, ctx.SourceURI)
+			alertCtx.SourceURI = firstNonBlank(strictSourceURI(hydratedAlert.SourceURL), strictSourceURI(hydrated.HTMLURL), strictSourceURI(ctx.SourceURI))
 			builder.add(NewIncidentAlertFact(alertCtx, hydratedAlert))
 		}
 		for _, change := range result.RelatedChangeEvents[hydrated.ID] {

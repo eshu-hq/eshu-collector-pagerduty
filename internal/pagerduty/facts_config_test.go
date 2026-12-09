@@ -29,7 +29,7 @@ func TestObservedServiceFactRichPayload(t *testing.T) {
 		Teams:         []Reference{{ID: "PT1", Summary: "Platform"}, {}},
 		CreatedAt:     created,
 		UpdatedAt:     updated,
-		HTMLURL:       "https://example.invalid/services/PSVC9?token=secret",
+		HTMLURL:       "https://example.invalid/services/PSVC9?token=secret&view=summary#frag",
 		Disabled:      true,
 	}
 
@@ -170,5 +170,66 @@ func TestSetRedactionStateChecksBooleanTrue(t *testing.T) {
 	setRedactionState(applied)
 	if got := applied["redaction_state"]; got != "applied" {
 		t.Fatalf("redaction_state for routing_key_redacted=true = %v, want %q", got, "applied")
+	}
+}
+
+// TestNormalizeConfigIntegrationNeverRetainsOpaqueKeyWithOmittedSummary is the
+// P0-1 regression test: when summary is omitted and an opaque 32-hex
+// integration_key or routing_key is embedded in name, the raw key must never
+// survive in ConfigIntegration.Summary, NewObservedIntegrationFact, or
+// BuildFacts alert hydration.
+func TestNormalizeConfigIntegrationNeverRetainsOpaqueKeyWithOmittedSummary(t *testing.T) {
+	t.Parallel()
+
+	const opaqueKey = "e93facc04764012d7bfb002500d5d1a6"
+	raw := integrationJSON{
+		ID:             "PI_OPAQUE",
+		Name:           "Grafana " + opaqueKey,
+		Summary:        "",
+		Type:           "events_api_v2_inbound_integration",
+		IntegrationKey: opaqueKey,
+		RoutingKey:     opaqueKey,
+	}
+	normalized, redactions := normalizeConfigIntegration("PSVC1", raw)
+	if redactions != 2 {
+		t.Fatalf("redactions = %d, want 2", redactions)
+	}
+	if strings.Contains(normalized.Summary, opaqueKey) {
+		t.Fatalf("ConfigIntegration.Summary leaked opaque key: %q", normalized.Summary)
+	}
+	if strings.Contains(normalized.Name, opaqueKey) || strings.Contains(normalized.SanitizedSummary, opaqueKey) {
+		t.Fatalf("ConfigIntegration name/sanitized_summary leaked opaque key: %+v", normalized)
+	}
+
+	fact, err := NewObservedIntegrationFact(testContext(), normalized)
+	if err != nil {
+		t.Fatalf("NewObservedIntegrationFact() error = %v", err)
+	}
+	encoded := toJSON(t, fact)
+	if strings.Contains(encoded, opaqueKey) {
+		t.Fatalf("observed integration fact leaked opaque key: %s", encoded)
+	}
+	if got := fact.Payload["sanitized_summary"]; got != "Grafana [redacted]" {
+		t.Errorf("sanitized_summary = %#v, want %q", got, "Grafana [redacted]")
+	}
+	wantFP := configFingerprint("Grafana " + opaqueKey)
+	if got := fact.Payload["name_fingerprint"]; got != wantFP {
+		t.Errorf("name_fingerprint = %#v, want %q", got, wantFP)
+	}
+
+	// BuildFacts alert hydration must also never leak the raw key.
+	facts, err := BuildFacts(testContext(), CollectionResult{
+		Incidents: []Incident{{ID: "PINC1", Service: Reference{ID: "PSVC1"}}},
+		Alerts: map[string][]IncidentAlert{
+			"PINC1": {{ID: "PA1", IncidentID: "PINC1", IntegrationID: "PI_OPAQUE"}},
+		},
+	}, ConfigCollectionResult{
+		Integrations: []ConfigIntegration{normalized},
+	})
+	if err != nil {
+		t.Fatalf("BuildFacts() error = %v", err)
+	}
+	if allJSON := toJSON(t, facts); strings.Contains(allJSON, opaqueKey) {
+		t.Fatalf("BuildFacts() leaked opaque key: %s", allJSON)
 	}
 }

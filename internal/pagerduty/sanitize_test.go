@@ -27,6 +27,11 @@ func TestSanitizePointOfContactAndDisplayName(t *testing.T) {
 		{"name with trailing label", "Bob Ops - phone: +1-555-0199", "Bob Ops"},
 		{"name with sms colon", "Carol SRE (sms: +1-555-0199)", "Carol SRE"},
 		{"name with secret token", "Ops pd-secret-routing-key-canary", "Ops"},
+		{"E.164 US phone only", "+14155550199", ""},
+		{"E.164 UK phone only", "+447700900123", ""},
+		{"international grouped UK phone", "Dana Ops (+44 7700 900123)", "Dana Ops"},
+		{"tel E.164 URI with name", "Eve OnCall tel:+14155550199", "Eve OnCall"},
+		{"email and E.164 phone only", "canary@private.example +14155550199 tel:+447700900123", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -35,12 +40,29 @@ func TestSanitizePointOfContactAndDisplayName(t *testing.T) {
 			if got != tc.want {
 				t.Errorf("sanitizePointOfContact(%q) = %q, want %q", tc.in, got, tc.want)
 			}
-			for _, canary := range []string{"canary@private.example", "+1-555-0199", "sms-canary", "pd-secret-routing-key-canary"} {
+			for _, canary := range []string{"canary@private.example", "+1-555-0199", "+14155550199", "+447700900123", "+44 7700 900123", "sms-canary", "pd-secret-routing-key-canary"} {
 				if strings.Contains(got, canary) {
 					t.Errorf("sanitizePointOfContact(%q) leaked canary %q in %q", tc.in, canary, got)
 				}
 			}
 		})
+	}
+}
+
+func TestSanitizePhonePreservesTimestampsAndPagerDutyIDs(t *testing.T) {
+	t.Parallel()
+
+	in := "Incident PINC12345 on P1ABCDE at 2026-10-20T10:00:00Z (2026-10-20T10:00:00.123456Z, 2026-10-20T10:00:00+02:00) call +14155550199 or +447700900123 or +44 7700 900123 or tel:+14155550199"
+	got := sanitizeAlertText(in)
+	for _, keep := range []string{"PINC12345", "P1ABCDE", "2026-10-20T10:00:00Z", "2026-10-20T10:00:00.123456Z", "2026-10-20T10:00:00+02:00"} {
+		if !strings.Contains(got, keep) {
+			t.Errorf("sanitizeAlertText corrupted %q in %q", keep, got)
+		}
+	}
+	for _, drop := range []string{"+14155550199", "+447700900123", "+44 7700 900123", "tel:+14155550199"} {
+		if strings.Contains(got, drop) {
+			t.Errorf("sanitizeAlertText leaked phone %q in %q", drop, got)
+		}
 	}
 }
 

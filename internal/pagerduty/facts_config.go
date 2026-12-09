@@ -92,7 +92,7 @@ func NewObservedServiceFact(ctx EnvelopeContext, service ConfigService) (sdk.Fac
 			Disabled:                  optionalBoolPtrFromPayload(payload, "disabled"),
 			Deleted:                   optionalBoolPtrFromPayload(payload, "deleted"),
 			SourceURL:                 optionalStringPtrFromPayload(payload, "source_url"),
-			SanitizedHTMLURL:          optionalStringPtr(safeSourceURI(service.HTMLURL)),
+			SanitizedHTMLURL:          optionalStringPtr(strictSourceURI(service.HTMLURL)),
 			CollectorInstanceID:       stringPtr(ctx.CollectorInstanceID),
 		})
 	}); err != nil {
@@ -127,12 +127,13 @@ func NewObservedIntegrationFact(ctx EnvelopeContext, integration ConfigIntegrati
 	if integration.RoutingKeyRedacted {
 		payload["routing_key_redacted"] = true
 	}
-	integrationName := sanitizeIntegrationText(firstNonBlank(integration.Name, integration.Summary))
-	sanitizedSummary := sanitizeIntegrationText(integration.SanitizedSummary)
-	if sanitizedSummary == "" && strings.TrimSpace(integration.Summary) != "" {
-		sanitizedSummary = sanitizeIntegrationText(integration.Summary)
+	integrationName := sanitizeIntegrationText(firstNonBlank(integration.Name, integration.SanitizedSummary))
+	sanitizedSummary := sanitizeIntegrationText(firstNonBlank(integration.SanitizedSummary, integration.Name))
+	if fp := strings.TrimSpace(integration.NameFingerprint); fp != "" {
+		payload["name_fingerprint"] = fp
+	} else {
+		setSensitiveFingerprint(payload, "name_fingerprint", firstNonBlank(integration.Summary, integration.Name))
 	}
-	setSensitiveFingerprint(payload, "name_fingerprint", firstNonBlank(integration.Summary, integration.Name))
 	setTimePayload(payload, "created_at", integration.CreatedAt)
 	setTimePayload(payload, "updated_at", integration.UpdatedAt)
 	setConfigBooleans(payload, integration.Disabled, integration.Deleted)

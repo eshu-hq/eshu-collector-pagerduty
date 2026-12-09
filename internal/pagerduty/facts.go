@@ -108,7 +108,7 @@ func NewIncidentRecordFact(ctx EnvelopeContext, incident Incident) (sdk.Fact, er
 			UpdatedAt:            stringPtr(timeString(incident.UpdatedAt)),
 			ResolvedAt:           stringPtr(timeString(incident.ResolvedAt)),
 			SourceURL:            stringPtr(safeSourceURI(firstNonBlank(incident.HTMLURL, ctx.SourceURI))),
-			SanitizedHTMLURL:     optionalStringPtr(safeSourceURI(incident.HTMLURL)),
+			SanitizedHTMLURL:     optionalStringPtr(strictSourceURI(incident.HTMLURL)),
 			CollectorInstanceID:  stringPtr(ctx.CollectorInstanceID),
 		})
 	}); err != nil {

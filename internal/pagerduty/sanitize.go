@@ -11,16 +11,20 @@ import (
 var (
 	// emailPattern matches mailto: links, angle-bracketed emails, and bare email addresses.
 	emailPattern = regexp.MustCompile(`(?i)(?:mailto:)?<?[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}>?`)
-	// phonePattern matches international and North American phone numbers (with optional tel: prefix).
-	phonePattern = regexp.MustCompile(`(?i)(?:tel:)?(?:\+\d{1,3}[\s.\-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.\-]\d{3,4}(?:[\s.\-]\d{3,4})?`)
+	// phonePattern matches tel: URIs, E.164 compact numbers (+14155550199),
+	// international multi-group numbers (+44 7700 900123), and North American
+	// grouped numbers without matching RFC 3339 timestamps or PagerDuty IDs.
+	phonePattern = regexp.MustCompile(`(?i)(?:\btel:\+?[\d(][\d\s.\-()]{6,}\d\b|\+\d{7,15}\b|\+\d{1,3}(?:[\s.\-]\(?\d{1,6}\)?|\(\d{1,4}\)[\s.\-]?\d{1,6}){1,4}[\s.\-]\d{3,6}\b|\+\d{1,3}(?:[\s.\-]\d{1,3}){4,5}\b|\(\d{2,4}\)[\s.\-]?\d{3,4}[\s.\-]\d{3,4}\b|\b\d{3}[\s.\-]\d{3}[\s.\-]\d{4}\b|\b\d{3}-\d{4}\b)`)
 	// smsTokenPattern matches explicit SMS labels/tokens such as "sms-canary", "sms:+1...", "sms: +1...", or "sms=...".
 	smsTokenPattern = regexp.MustCompile(`(?i)\bsms(?:\s*[:=\-]\s*[^\s,;)\]]+|\s+[^\s,;)\]]+)`)
 	// credentialKVPattern matches inline secret/key/token assignments in free text.
 	credentialKVPattern = regexp.MustCompile(`(?i)\b(?:integration_key|routing_key|webhook_secret|api_key|apikey|access_token|auth_token|client_secret|secret|password|passwd|token|authorization)\s*[:=]\s*["']?[^\s,"';)}\]]+["']?`)
 	// bearerPattern matches Authorization header-style Bearer/Token schemes in free text.
 	bearerPattern = regexp.MustCompile(`(?i)\b(?:bearer\s+[A-Za-z0-9._~+/=\-]+|token\s+token=[^\s,"';)}\]]+)`)
-	// secretTokenPattern matches hyphen/underscore secret canary tokens containing key/secret/token markers.
-	secretTokenPattern = regexp.MustCompile(`(?i)\b[A-Za-z0-9._\-]*(?:routing[_-]?key|integration[_-]?key|webhook[_-]?secret|api[_-]?key)[A-Za-z0-9._\-]*\b`)
+	// secretTokenPattern matches webhook secret prefixes (whsec_...) and hyphen/underscore secret tokens containing key/secret/token markers.
+	secretTokenPattern = regexp.MustCompile(`(?i)\b(?:whsec_[A-Za-z0-9._\-]+|[A-Za-z0-9._\-]*(?:routing[_-]?key|integration[_-]?key|webhook[_-]?secret|api[_-]?key)[A-Za-z0-9._\-]*)\b`)
+	// hexSecretValuePattern matches standalone 32+ hex opaque keys/secrets (such as PagerDuty 32-hex integration/routing keys).
+	hexSecretValuePattern = regexp.MustCompile(`(?i)^[0-9a-f]{32,}$`)
 	// inlineURLPattern locates http/https URLs inside text so credential query keys or userinfo are scrubbed.
 	inlineURLPattern = regexp.MustCompile(`https?://[^\s"'<>)\]]+`)
 	// emptyParensPattern removes empty parentheses/brackets left after stripping contact details.
@@ -108,6 +112,7 @@ func sanitizeAlertKey(raw string) string {
 	if credentialKVPattern.MatchString(trimmed) ||
 		bearerPattern.MatchString(trimmed) ||
 		secretTokenPattern.MatchString(trimmed) ||
+		hexSecretValuePattern.MatchString(trimmed) ||
 		emailPattern.MatchString(trimmed) ||
 		smsTokenPattern.MatchString(trimmed) ||
 		phonePattern.MatchString(trimmed) {

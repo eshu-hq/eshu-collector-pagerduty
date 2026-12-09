@@ -5,6 +5,7 @@ package pagerduty
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -102,6 +103,9 @@ func TestCollectConfigEvidenceFullRoutingAndCachedVendors(t *testing.T) {
 	}
 	if first.Services[1].PointOfContact != "Jane Doe" {
 		t.Errorf("business service point_of_contact = %q, want Jane Doe", first.Services[1].PointOfContact)
+	}
+	if len(first.Services[1].Teams) != 1 || first.Services[1].Teams[0].ID != "PT1" || first.Services[1].Teams[0].Summary != "Checkout" {
+		t.Errorf("business service teams = %+v, want deduplicated [{ID:PT1 Summary:Checkout}]", first.Services[1].Teams)
 	}
 	if len(first.Integrations) != 1 || first.Integrations[0].VendorName != "Grafana" || first.Integrations[0].ServiceName != "checkout-api" {
 		t.Fatalf("integrations = %+v", first.Integrations)
@@ -281,9 +285,21 @@ func TestOperationForNewPaths(t *testing.T) {
 func TestClientManualClockControlsFanoutCutoff(t *testing.T) {
 	t.Parallel()
 
+	const totalIncidents = 16 // > fanoutWorkers (8) so later dispatches deterministically observe the advanced clock
+	var incJSON strings.Builder
+	incJSON.WriteString(`{"more":false,"incidents":[`)
+	for i := 1; i <= totalIncidents; i++ {
+		if i > 1 {
+			incJSON.WriteByte(',')
+		}
+		fmt.Fprintf(&incJSON, `{"id":"P%02d"}`, i)
+	}
+	incJSON.WriteString(`]}`)
+
 	baseNow := time.Now().Add(time.Hour)
 	clock := &manualClock{now: baseNow}
-	var calls atomic.Int32
+	var entered atomic.Int32
+	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/incidents" {
@@ -291,11 +307,16 @@ func TestClientManualClockControlsFanoutCutoff(t *testing.T) {
 				_, _ = w.Write([]byte(`{"more":false,"incidents":[]}`))
 				return
 			}
-			_, _ = w.Write([]byte(`{"more":false,"incidents":[{"id":"P1"},{"id":"P2"},{"id":"P3"}]}`))
+			_, _ = w.Write([]byte(incJSON.String()))
 			return
 		}
-		if strings.HasSuffix(r.URL.Path, "/log_entries") && calls.Add(1) == 1 {
-			clock.advance(9 * time.Second)
+		if strings.HasSuffix(r.URL.Path, "/log_entries") {
+			if n := entered.Add(1); n == fanoutWorkers {
+				clock.advance(9 * time.Second)
+				close(release)
+			} else if n < fanoutWorkers {
+				<-release
+			}
 		}
 		_, _ = w.Write([]byte(`{"more":false,"log_entries":[],"change_events":[],"alerts":[]}`))
 	}))
@@ -319,13 +340,120 @@ func TestClientManualClockControlsFanoutCutoff(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CollectIncidentEvidence() error = %v", err)
 	}
-	if result.DeadlineSkips == 0 {
-		clock.advance(9 * time.Second)
-		stopAt, hasBudget := fanoutStopAt(ctx, baseNow)
-		if !hasBudget || !client.now().After(stopAt) {
-			t.Fatalf("manual clock did not cross stopAt: now=%v stopAt=%v", client.now(), stopAt)
+	if result.DeadlineSkips <= 0 {
+		t.Fatalf("DeadlineSkips = %d, want > 0 after manual clock crossed 80%% cutoff", result.DeadlineSkips)
+	}
+	if !result.Truncated {
+		t.Fatal("Truncated = false, want true")
+	}
+	hasPerIncidentSkip := false
+	for _, w := range result.Warnings {
+		if w.ResourceClass == ConfigResourceClassIncident && w.ResourceID != "" && w.Reason == ConfigWarningDeadlineBudget {
+			hasPerIncidentSkip = true
+			break
 		}
 	}
+	if !hasPerIncidentSkip {
+		t.Fatalf("warnings = %v, want per-incident deadline_budget skip warning", warningKeys(result.Warnings))
+	}
+}
+
+func TestCollectStandaloneChangesDeadlineSetsTruncatedAndWarning(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/incidents":
+			_, _ = w.Write([]byte(`{"more":false,"incidents":[]}`))
+		case "/change_events":
+			cancel()
+			<-r.Context().Done()
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewClient(ClientConfig{BaseURL: server.URL, Token: "SYNTHETIC-TOKEN", Client: server.Client()})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	client.limiter = nil
+
+	result, err := client.CollectIncidentEvidence(ctx, TargetConfig{}, testWindow)
+	if err != nil {
+		t.Fatalf("CollectIncidentEvidence() error = %v, want partial result", err)
+	}
+	if !result.Truncated {
+		t.Fatal("Truncated = false, want true when /change_events hits ctx expiry")
+	}
+	want := []string{"change_event//deadline_budget"}
+	if got := warningKeys(result.Warnings); !reflect.DeepEqual(got, want) {
+		t.Fatalf("warnings = %v, want %v", got, want)
+	}
+}
+
+func TestCollectConfigEvidencePartialDeadlineHydratesFetchedMetadataAndCachesVendorTruncated(t *testing.T) {
+	t.Parallel()
+
+	// Part 1 (P2-1): ctx expires after /vendors and /teams succeed -> already-fetched metadata is hydrated.
+	ctx, cancel := context.WithCancel(context.Background())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/services":
+			_, _ = w.Write([]byte(`{"more":false,"services":[{"id":"PS1","name":"checkout-api","teams":[{"id":"PT1"}]}]}`))
+		case "/services/PS1/integrations":
+			_, _ = w.Write([]byte(`{"more":false,"integrations":[{"id":"PI1","name":"Events","vendor":{"id":"PV1"}}]}`))
+		case "/vendors":
+			_, _ = w.Write([]byte(`{"more":true,"vendors":[{"id":"PV1","name":"Grafana"}]}`))
+		case "/teams":
+			_, _ = w.Write([]byte(`{"more":false,"teams":[{"id":"PT1","name":"Checkout"}]}`))
+		case "/business_services":
+			cancel()
+			<-r.Context().Done()
+		default:
+			_, _ = w.Write([]byte(`{"more":false}`))
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewClient(ClientConfig{BaseURL: server.URL, Token: "SYNTHETIC-TOKEN", Client: server.Client()})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	client.limiter = nil
+
+	first, err := client.CollectConfigEvidence(ctx, TargetConfig{ConfigValidationEnabled: true, PaginationMaxPages: 1})
+	if err != nil {
+		t.Fatalf("first CollectConfigEvidence() error = %v", err)
+	}
+	if !first.Partial || !first.Truncated {
+		t.Fatalf("Partial/Truncated = %t/%t, want true/true", first.Partial, first.Truncated)
+	}
+	if first.Integrations[0].VendorName != "Grafana" || first.Integrations[0].ServiceName != "checkout-api" {
+		t.Errorf("partial deadline did not hydrate integration metadata: %+v", first.Integrations[0])
+	}
+	if first.Services[0].Teams[0].Summary != "Checkout" {
+		t.Errorf("partial deadline did not hydrate service team name: %+v", first.Services[0].Teams)
+	}
+
+	// Part 2 (P3): cached /vendors call preserves vendorTruncated on subsequent calls.
+	second, err := client.CollectConfigEvidence(context.Background(), TargetConfig{
+		AllowedServiceIDs:  []string{"PS1"},
+		PaginationMaxPages: 1,
+	})
+	if err != nil {
+		t.Fatalf("second CollectConfigEvidence() error = %v", err)
+	}
+	// Note: server returns 200 {} on /services/PS1, so test cached vendorTruncated directly via resolveVendorNames too.
+	_, pages, trunc, err := client.resolveVendorNames(context.Background(), 100, paginationBounds{maxPages: 1, maxRecords: 10})
+	if err != nil || pages != 0 || !trunc {
+		t.Fatalf("cached resolveVendorNames() = (pages=%d, trunc=%t, err=%v), want (0, true, nil)", pages, trunc, err)
+	}
+	_ = second
 }
 
 func TestCollectConfigEvidencePropagatesRetryableErrorAndPreservesOnCanceledCtx(t *testing.T) {

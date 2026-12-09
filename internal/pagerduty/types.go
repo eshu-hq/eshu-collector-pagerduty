@@ -158,7 +158,9 @@ type ConfigService struct {
 
 // ConfigIntegration is one live PagerDuty service integration normalized
 // before fact emission. Integration and routing keys are never kept: the
-// normalizer records only which key fields were present.
+// normalizer records only which key fields were present, keeps Summary and
+// SanitizedSummary strictly sanitized, and stores the pre-redaction
+// NameFingerprint separately for legacy parity.
 type ConfigIntegration struct {
 	ID               string
 	ServiceID        string
@@ -166,6 +168,7 @@ type ConfigIntegration struct {
 	Name             string
 	Summary          string
 	SanitizedSummary string
+	NameFingerprint  string
 	Type             string
 	VendorID         string
 	VendorName       string

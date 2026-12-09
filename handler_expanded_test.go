@@ -162,3 +162,49 @@ func TestHandlePreservesPartialIncidentsWhenDeadlineExpiresBeforeConfig(t *testi
 		t.Fatalf("warnings = %v, want per-incident deadline_budget skip warning", warnings)
 	}
 }
+
+// TestHandleReturnsPartialWhenDeadlineExpiresDuringStandaloneChanges is the
+// P1-2 end-to-end regression test: deadline expiry during /change_events must
+// return ResultPartial with a change_event//deadline_budget warning, never
+// false ResultComplete.
+func TestHandleReturnsPartialWhenDeadlineExpiresDuringStandaloneChanges(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/incidents":
+			_, _ = w.Write([]byte(`{"more":false,"incidents":[]}`))
+		case "/change_events":
+			select {
+			case <-r.Context().Done():
+			case <-time.After(2 * time.Second):
+			}
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	req := testRequest(testConfig(server.URL, nil))
+	req.Claim.Deadline = testObservedAt().Add(200 * time.Millisecond)
+
+	result, summary := testHandler(server.Client()).Handle(context.Background(), req)
+	if result.State != sdk.ResultPartial {
+		t.Fatalf("State = %q (class %q), want partial (must not report complete when /change_events timed out)", result.State, summary.FailureClass)
+	}
+	if !summary.Truncated {
+		t.Fatal("summary.Truncated = false, want true")
+	}
+	warnings := warningReasons(result)
+	found := false
+	for _, w := range warnings {
+		if w == "change_event//deadline_budget" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("warnings = %v, want change_event//deadline_budget", warnings)
+	}
+}
