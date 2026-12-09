@@ -2,19 +2,19 @@
 
 ## What this is
 
-A pre-release, read-only collector that brings PagerDuty's memory into Eshu as facts: recent incidents, how they moved, which changes were nearby, and — when you ask for it — how services and integrations are wired. Eshu can then sit incident context right next to the code and deploys it already knows about.
+A pre-release, read-only collector that brings PagerDuty's operational state into Eshu as facts: recent and active open incidents, lifecycle transitions, triggering alerts, related and standalone change events, and — when `config_validation_enabled` is true or `allowed_service_ids` is set — services, business services, vendor-resolved integrations, escalation policies, schedules with current on-call display names/IDs, and service dependencies.
 
 ## Why it exists
 
-"What changed near this outage?" is exactly the kind of question this evidence supports. PagerDuty remembers the timeline; this collector retells it in a form Eshu can store and reason over.
+"What changed near this outage, which alert fired, and who is on call?" is exactly the kind of question this evidence supports. PagerDuty remembers the timeline and routing graph; this collector retells it in a sanitized form Eshu can store and reason over.
 
 ## The cost model to remember
 
-One activation covers one PagerDuty account. The incident sweep pages incidents inside your lookback window and then makes two calls per incident (log entries, then related change events), sequentially. Service and integration reads join only when `config_validation_enabled` is set or you name services in `allowed_service_ids`.
+One activation covers one PagerDuty account. The incident sweep pages incidents inside your lookback window plus active open (`triggered`/`acknowledged`) incidents, fans out up to 8 workers with a 10 req/s token bucket for per-incident log entries, related change events, and alerts (stopping cleanly at 80% of the remaining claim deadline with per-incident skip warnings), and reads standalone change events. Service, integration, escalation policy, schedule/on-call, and dependency reads join when `config_validation_enabled` is set or you name services in `allowed_service_ids`.
 
 ## Claims, grants, and honest truncation
 
-The host drives everything one claim at a time and owns claims, leases, envelope building, and commits; core owns admission and storage. All six kinds are core-owned, so host-side grants gate activation. Pagination has hard bounds, and hitting one with more data waiting produces a coverage warning — the story may be abridged, but never silently.
+The host drives everything one claim at a time and owns claims, leases, envelope building, and commits; core owns admission and storage. All ten kinds are core-owned, so host-side grants gate activation. Pagination and deadline budgets have hard bounds, and hitting one with more data waiting produces a coverage warning — the story may be abridged, but never silently.
 
 ## Boundaries
 
