@@ -16,7 +16,7 @@ import (
 func incidentOffsets(requests []recordedRequest) []string {
 	var offsets []string
 	for _, request := range requests {
-		if request.Path != "/incidents" {
+		if request.Path != "/incidents" || len(request.Query["statuses[]"]) > 0 {
 			continue
 		}
 		offset := "0"
@@ -152,15 +152,15 @@ func TestHandleConfigEvidenceIsOptIn(t *testing.T) {
 		t.Fatal("observed-service facts emitted without config_validation_enabled")
 	}
 	on, _, _ := runFixture(t, "basic", map[string]any{"config_validation_enabled": true})
-	if len(factsByKind(on)[pagerduty.FactKindObservedService]) != 2 {
-		t.Fatalf("observed-service facts = %d, want 2", len(factsByKind(on)[pagerduty.FactKindObservedService]))
+	if len(factsByKind(on)[pagerduty.FactKindObservedService]) != 3 {
+		t.Fatalf("observed-service facts = %d, want 3 (2 technical + 1 business)", len(factsByKind(on)[pagerduty.FactKindObservedService]))
 	}
 }
 
 // TestResultsPassSDKConformanceForEveryProductionKind proves every fixture
 // result is accepted by the public conformance harness with payload-schema
 // validation against the pinned fixture pack, and that together the fixtures
-// exercise all six production kinds.
+// exercise all ten production kinds.
 func TestResultsPassSDKConformanceForEveryProductionKind(t *testing.T) {
 	t.Parallel()
 

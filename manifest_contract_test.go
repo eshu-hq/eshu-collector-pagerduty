@@ -11,7 +11,7 @@ import (
 )
 
 // TestManifestMatchesTheCodeContract proves manifest.yaml and Contract() name
-// the same six core fact kinds with the same schema versions, source
+// the same ten core fact kinds with the same schema versions, source
 // confidence, and payload schema reference, so a manifest edit cannot drift
 // from what the handler emits.
 func TestManifestMatchesTheCodeContract(t *testing.T) {

@@ -1,6 +1,7 @@
 {
   "description": "Synthetic account with no incidents inside the collection window.",
   "responses": [
-    {"path": "/incidents", "body": {"more": false, "incidents": []}}
+    {"path": "/incidents", "body": {"more": false, "incidents": []}},
+    {"path": "/change_events", "body": {"more": false, "change_events": []}}
   ]
 }

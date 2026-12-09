@@ -19,8 +19,8 @@ import (
 )
 
 // TestHandleBasicAccountEmitsEveryProductionKind proves the full synthetic
-// account yields all six core fact kinds with the expected counts, and that
-// the result identity equals the claim, as the host requires.
+// account yields the expected counts across all ten production fact kinds, and
+// that the result identity equals the claim, as the host requires.
 func TestHandleBasicAccountEmitsEveryProductionKind(t *testing.T) {
 	t.Parallel()
 
@@ -38,12 +38,16 @@ func TestHandleBasicAccountEmitsEveryProductionKind(t *testing.T) {
 		t.Fatal("Generation.FreshnessHint is blank, want the content digest")
 	}
 	want := map[string]int{
-		pagerduty.FactKindIncidentRecord:      2,
-		pagerduty.FactKindLifecycleEvent:      2,
-		pagerduty.FactKindChangeRecord:        1,
-		pagerduty.FactKindObservedService:     2,
-		pagerduty.FactKindObservedIntegration: 3,
-		pagerduty.FactKindCoverageWarning:     0,
+		pagerduty.FactKindIncidentRecord:            2,
+		pagerduty.FactKindLifecycleEvent:            2,
+		pagerduty.FactKindIncidentAlert:             1,
+		pagerduty.FactKindChangeRecord:              2,
+		pagerduty.FactKindObservedService:           3,
+		pagerduty.FactKindObservedIntegration:       3,
+		pagerduty.FactKindObservedEscalationPolicy:  1,
+		pagerduty.FactKindObservedSchedule:          1,
+		pagerduty.FactKindObservedServiceDependency: 1,
+		pagerduty.FactKindCoverageWarning:           0,
 	}
 	got := factsByKind(result)
 	for kind, count := range want {
@@ -51,11 +55,11 @@ func TestHandleBasicAccountEmitsEveryProductionKind(t *testing.T) {
 			t.Errorf("%s facts = %d, want %d", kind, len(got[kind]), count)
 		}
 	}
-	if summary.FactCount != len(result.Facts) || summary.FactCount != 10 {
-		t.Fatalf("Summary.FactCount = %d, facts = %d, want 10", summary.FactCount, len(result.Facts))
+	if summary.FactCount != len(result.Facts) || summary.FactCount != 16 {
+		t.Fatalf("Summary.FactCount = %d, facts = %d, want 16", summary.FactCount, len(result.Facts))
 	}
-	if got := result.Statuses; len(got) != 1 || got[0].Class != sdk.StatusComplete || got[0].FactCount != 10 {
-		t.Fatalf("Statuses = %+v, want one complete status with 10 facts", got)
+	if got := result.Statuses; len(got) != 1 || got[0].Class != sdk.StatusComplete || got[0].FactCount != 16 {
+		t.Fatalf("Statuses = %+v, want one complete status with 16 facts", got)
 	}
 	for _, fact := range result.Facts {
 		if fact.SourceRef.ScopeID != testScopeID || fact.SourceRef.GenerationID != testGeneration {
@@ -210,8 +214,8 @@ func TestHandleLookbackWindowDrivesIncidentQuery(t *testing.T) {
 
 			_, _, server := runFixture(t, "empty", test.overrides)
 			requests := server.recorded()
-			if len(requests) != 1 || requests[0].Path != "/incidents" {
-				t.Fatalf("requests = %+v, want one /incidents request", requests)
+			if len(requests) != 3 || requests[0].Path != "/incidents" || requests[1].Path != "/incidents" || requests[2].Path != "/change_events" {
+				t.Fatalf("requests = %+v, want windowed /incidents, active /incidents, and /change_events", requests)
 			}
 			query := requests[0].Query
 			if got := query["since"]; len(got) != 1 || got[0] != test.since {
@@ -219,6 +223,13 @@ func TestHandleLookbackWindowDrivesIncidentQuery(t *testing.T) {
 			}
 			if got := query["until"]; len(got) != 1 || got[0] != fixtureNowStamp {
 				t.Errorf("until = %v, want %s", got, fixtureNowStamp)
+			}
+			activeQuery := requests[1].Query
+			if got, want := activeQuery["statuses[]"], []string{"triggered", "acknowledged"}; !reflect.DeepEqual(got, want) {
+				t.Errorf("active statuses[] = %v, want %v", got, want)
+			}
+			if got := requests[2].Query["since"]; len(got) != 1 || got[0] != test.since {
+				t.Errorf("change_events since = %v, want %s", got, test.since)
 			}
 		})
 	}

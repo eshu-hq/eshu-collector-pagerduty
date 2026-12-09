@@ -93,20 +93,22 @@ type Link struct {
 
 // Incident is one PagerDuty incident normalized before fact emission.
 type Incident struct {
-	ID             string
-	IncidentNumber int64
-	Title          string
-	Status         string
-	Urgency        string
-	Priority       Reference
-	Service        Reference
-	Escalation     Reference
-	Teams          []Reference
-	Assignments    []Reference
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	ResolvedAt     time.Time
-	HTMLURL        string
+	ID              string
+	IncidentNumber  int64
+	Title           string
+	Status          string
+	Urgency         string
+	Priority        Reference
+	Service         Reference
+	Escalation      Reference
+	Teams           []Reference
+	Assignments     []Reference
+	AlertCount      *int
+	TriggeredByRule string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	ResolvedAt      time.Time
+	HTMLURL         string
 }
 
 // LifecycleEvent is one PagerDuty incident log entry normalized as timeline
@@ -134,35 +136,47 @@ type ChangeEvent struct {
 	HTMLURL   string
 }
 
-// ConfigService is one live PagerDuty service normalized before fact emission.
+// ConfigService is one live PagerDuty technical or business service normalized
+// before fact emission.
 type ConfigService struct {
-	ID            string
-	Summary       string
-	Status        string
-	AlertCreation string
-	Escalation    Reference
-	Teams         []Reference
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	HTMLURL       string
-	Disabled      bool
-	Deleted       bool
+	ID             string
+	Name           string
+	Summary        string
+	Description    string
+	ServiceType    string
+	PointOfContact string
+	Status         string
+	AlertCreation  string
+	Escalation     Reference
+	Teams          []Reference
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	HTMLURL        string
+	Disabled       bool
+	Deleted        bool
 }
 
 // ConfigIntegration is one live PagerDuty service integration normalized
 // before fact emission. Integration and routing keys are never kept: the
-// normalizer records only which key fields were present.
+// normalizer records only which key fields were present, keeps Summary and
+// SanitizedSummary strictly sanitized, and stores the pre-redaction
+// NameFingerprint separately for legacy parity.
 type ConfigIntegration struct {
-	ID        string
-	ServiceID string
-	Summary   string
-	Type      string
-	VendorID  string
-	HTMLURL   string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	Disabled  bool
-	Deleted   bool
+	ID               string
+	ServiceID        string
+	ServiceName      string
+	Name             string
+	Summary          string
+	SanitizedSummary string
+	NameFingerprint  string
+	Type             string
+	VendorID         string
+	VendorName       string
+	HTMLURL          string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Disabled         bool
+	Deleted          bool
 	// RoutingKeyRedacted is true when the provider returned an integration or
 	// routing key that was dropped.
 	RoutingKeyRedacted bool
@@ -185,23 +199,31 @@ type CollectionWindow struct {
 
 // CollectionResult is one PagerDuty incident evidence snapshot for a target.
 type CollectionResult struct {
-	Incidents           []Incident
-	LifecycleEvents     map[string][]LifecycleEvent
-	RelatedChangeEvents map[string][]ChangeEvent
-	Warnings            []ConfigWarning
-	PagesFetched        int
-	Truncated           bool
+	Incidents              []Incident
+	LifecycleEvents        map[string][]LifecycleEvent
+	RelatedChangeEvents    map[string][]ChangeEvent
+	Alerts                 map[string][]IncidentAlert
+	StandaloneChangeEvents []ChangeEvent
+	Warnings               []ConfigWarning
+	PagesFetched           int
+	DeadlineSkips          int
+	Truncated              bool
 }
 
 // ConfigCollectionResult is one optional live PagerDuty configuration
 // observation for a target.
 type ConfigCollectionResult struct {
-	Services     []ConfigService
-	Integrations []ConfigIntegration
-	Warnings     []ConfigWarning
-	PagesFetched int
-	Partial      bool
-	Redactions   int
+	Services            []ConfigService
+	Integrations        []ConfigIntegration
+	EscalationPolicies  []EscalationPolicy
+	Schedules           []Schedule
+	ServiceDependencies []ServiceDependency
+	TeamNames           map[string]string
+	VendorNames         map[string]string
+	Warnings            []ConfigWarning
+	PagesFetched        int
+	Partial             bool
+	Redactions          int
 	// Truncated is true only when a configured pagination bound stopped a
 	// service or integration list fetch while the provider still had more
 	// pages. It stays false when pagination exhausted naturally.

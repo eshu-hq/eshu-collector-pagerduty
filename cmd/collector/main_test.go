@@ -271,3 +271,45 @@ func TestSeedFailsClosedOnUnwritableDestination(t *testing.T) {
 		t.Fatalf("stderr leaks the path: %s", stderr.String())
 	}
 }
+
+// TestRunReportsConfiguredMaxResultBytesAndMetrics proves cmd/collector honors
+// the activation's configured max_result_bytes (rather than hardcoding
+// DefaultMaxResultBytes) and emits eshu_dp_pagerduty_collector_* metrics on stderr.
+func TestRunReportsConfiguredMaxResultBytesAndMetrics(t *testing.T) {
+	t.Parallel()
+
+	server := pagerDutyStub(t)
+	var req collector.Request
+	if err := json.Unmarshal(requestJSON(t, server.URL), &req); err != nil {
+		t.Fatalf("unmarshal request: %v", err)
+	}
+	req.Config["max_result_bytes"] = 1234567
+	encoded, err := json.Marshal(req)
+	if err != nil {
+		t.Fatalf("marshal request: %v", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := run(context.Background(), nil, bytes.NewReader(encoded), &stdout, &stderr, testDeps())
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, stderr.String())
+	}
+	line := strings.TrimPrefix(strings.TrimSpace(stderr.String()), "collector health: ")
+	var healthDoc struct {
+		Resource struct {
+			MaxResultBytes int `json:"max_result_bytes"`
+		} `json:"resource"`
+		Claim struct {
+			Metrics map[string]float64 `json:"metrics"`
+		} `json:"claim"`
+	}
+	if err := json.Unmarshal([]byte(line), &healthDoc); err != nil {
+		t.Fatalf("decode stderr health line %q: %v", line, err)
+	}
+	if healthDoc.Resource.MaxResultBytes != 1234567 {
+		t.Fatalf("resource.max_result_bytes = %d, want 1234567", healthDoc.Resource.MaxResultBytes)
+	}
+	if healthDoc.Claim.Metrics[collector.MetricsPrefix+"claims_total"] != 1 {
+		t.Fatalf("claim.metrics = %+v, want %sclaims_total=1", healthDoc.Claim.Metrics, collector.MetricsPrefix)
+	}
+}

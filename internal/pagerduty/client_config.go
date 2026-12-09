@@ -31,6 +31,11 @@ func (c *Client) CollectConfigEvidence(ctx context.Context, target TargetConfig)
 		if err := c.collectAllowedServices(ctx, target.AllowedServiceIDs, limit, bounds, &result); err != nil {
 			return ConfigCollectionResult{}, err
 		}
+		if len(result.Services) > 0 {
+			if err := c.collectRoutingConfig(ctx, target, limit, bounds, &result); err != nil {
+				return ConfigCollectionResult{}, err
+			}
+		}
 		return result, nil
 	}
 	services, pages, truncated, err := c.listServices(ctx, limit, bounds)
@@ -50,6 +55,9 @@ func (c *Client) CollectConfigEvidence(ctx context.Context, target TargetConfig)
 		if err := c.collectServiceIntegrations(ctx, service.ID, limit, bounds, &result); err != nil {
 			return ConfigCollectionResult{}, err
 		}
+	}
+	if err := c.collectRoutingConfig(ctx, target, limit, bounds, &result); err != nil {
+		return ConfigCollectionResult{}, err
 	}
 	return result, nil
 }

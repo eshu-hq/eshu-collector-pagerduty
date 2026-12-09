@@ -20,6 +20,7 @@ type serviceJSON struct {
 	ID               string          `json:"id"`
 	Summary          string          `json:"summary"`
 	Name             string          `json:"name"`
+	Description      string          `json:"description"`
 	Status           string          `json:"status"`
 	AlertCreation    string          `json:"alert_creation"`
 	EscalationPolicy referenceJSON   `json:"escalation_policy"`
@@ -65,9 +66,13 @@ func normalizeConfigServices(input []serviceJSON) []ConfigService {
 func normalizeConfigService(input serviceJSON) ConfigService {
 	status := strings.TrimSpace(input.Status)
 	deleted := parseTime(input.DeletedAt)
+	name := firstNonBlank(input.Name, input.Summary)
 	return ConfigService{
 		ID:            strings.TrimSpace(input.ID),
+		Name:          name,
 		Summary:       firstNonBlank(input.Summary, input.Name),
+		Description:   strings.TrimSpace(input.Description),
+		ServiceType:   ServiceTypeTechnical,
 		Status:        status,
 		AlertCreation: strings.TrimSpace(input.AlertCreation),
 		Escalation:    normalizeReference(input.EscalationPolicy),
@@ -100,21 +105,35 @@ func normalizeConfigIntegrations(serviceID string, input []integrationJSON) ([]C
 func normalizeConfigIntegration(serviceID string, input integrationJSON) (ConfigIntegration, int) {
 	redactions := 0
 	var redacted []string
-	if strings.TrimSpace(input.IntegrationKey) != "" {
+	var secrets []string
+	if trimmed := strings.TrimSpace(input.IntegrationKey); trimmed != "" {
 		redactions++
 		redacted = append(redacted, "integration_key")
+		secrets = append(secrets, trimmed)
 	}
-	if strings.TrimSpace(input.RoutingKey) != "" {
+	if trimmed := strings.TrimSpace(input.RoutingKey); trimmed != "" {
 		redactions++
 		redacted = append(redacted, "routing_key")
+		secrets = append(secrets, trimmed)
 	}
 	status := strings.TrimSpace(input.Status)
+	rawSummary := firstNonBlank(input.Summary, input.Name)
+	var nameFingerprint string
+	if rawSummary != "" {
+		nameFingerprint = configFingerprint(rawSummary)
+	}
+	name := sanitizeIntegrationText(firstNonBlank(input.Name, input.Summary), secrets...)
+	sanitizedSummary := sanitizeIntegrationText(rawSummary, secrets...)
 	return ConfigIntegration{
 		ID:                 strings.TrimSpace(input.ID),
 		ServiceID:          strings.TrimSpace(serviceID),
-		Summary:            firstNonBlank(input.Summary, input.Name),
+		Name:               name,
+		Summary:            sanitizedSummary,
+		SanitizedSummary:   sanitizedSummary,
+		NameFingerprint:    nameFingerprint,
 		Type:               strings.TrimSpace(input.Type),
 		VendorID:           strings.TrimSpace(input.Vendor.ID),
+		VendorName:         strings.TrimSpace(input.Vendor.Summary),
 		CreatedAt:          parseTime(input.CreatedAt),
 		UpdatedAt:          parseTime(input.UpdatedAt),
 		HTMLURL:            safeSourceURI(input.HTMLURL),

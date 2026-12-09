@@ -47,8 +47,49 @@ func stringPtr(value string) *string {
 	return &value
 }
 
+func optionalStringPtr(value string) *string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}
+
 func int64Ptr(value int64) *int64 {
 	return &value
+}
+
+func referenceNames(refs []Reference) []string {
+	out := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if value := strings.TrimSpace(ref.Summary); value != "" {
+			out = append(out, value)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func dedupeStrings(values []string) []string {
+	out := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, v := range values {
+		trimmed := strings.TrimSpace(v)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func serviceReferencePtr(ref Reference) *incidentv1.ServiceReference {

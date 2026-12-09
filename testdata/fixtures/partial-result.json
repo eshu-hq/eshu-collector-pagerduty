@@ -21,7 +21,7 @@
   "generation": {
     "id": "generation-1",
     "observed_at": "2026-10-20T12:00:00Z",
-    "freshness_hint": "b8b6f85ed6039c55279713f296c66887c84a0720bb4b5312879049214cc0c09d"
+    "freshness_hint": "0fbf79b49f4a914a066d46124fa2840c3ec4d8b6d00f61250b90b402819f2438"
   },
   "facts": [
     {
@@ -43,6 +43,7 @@
         "collector_instance_id": "pagerduty-primary",
         "created_at": "2025-01-10T09:00:00Z",
         "declared_match_state": "not_compared",
+        "name": "checkout-api",
         "name_fingerprint": "sha256:d737056eff789f916ba6eed388879a67ea8ae501eb9ccdd185ddcc9cd7daafb3",
         "outcome": "observed",
         "provider": "pagerduty",
@@ -51,6 +52,7 @@
         "resource_class": "service",
         "scope_id": "pagerduty:account:synthetic-1",
         "service_id": "PSVC1",
+        "service_type": "service",
         "source_class": "observed",
         "source_kind": "pagerduty_api",
         "source_url": "https://pagerduty.example.invalid",
@@ -83,6 +85,7 @@
         "resource_class": "service_integration",
         "routing_key_redacted": true,
         "scope_id": "pagerduty:account:synthetic-1",
+        "service_name": "checkout-api",
         "service_reference": "PSVC1",
         "source_class": "observed",
         "source_kind": "pagerduty_api",

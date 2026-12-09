@@ -1,11 +1,29 @@
 {
   "case": "incidents-basic",
+  "scope": {
+    "id": "pagerduty:account:synthetic-1",
+    "kind": "pagerduty_account"
+  },
+  "generation": {
+    "id": "generation-1",
+    "observed_at": "2026-10-20T12:00:00Z",
+    "freshness_hint": "2f068bd1e457a1887bb347b759343fc90d4c0aad1e82060bc332410d26b76c48",
+    "trusted_deletion": false
+  },
+  "unchanged": false,
   "facts": [
     {
-      "generation_id": "generation-1",
       "kind": "incident.record",
+      "stable_key": "443bbf556c8b7a9f829c086fb87e2ea8c25cff862364bfc1ecbcbb207beaeb42",
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
       "observed_at": "2026-10-20T12:00:00Z",
+      "scope_id": "pagerduty:account:synthetic-1",
+      "generation_id": "generation-1",
+      "source_uri": "https://example.invalid/incidents/PINC1?view=timeline",
+      "source_record_id": "PINC1",
       "payload": {
+        "alert_count": 1,
         "assignments": [
           {
             "id": "PUSER1",
@@ -21,6 +39,8 @@
           "summary": "Checkout escalation",
           "type": "escalation_policy_reference"
         },
+        "escalation_policy_id": "PEP1",
+        "escalation_policy_name": "Checkout escalation",
         "incident_number": 101,
         "priority": {
           "id": "PPRI1",
@@ -31,6 +51,7 @@
         "provider": "pagerduty",
         "provider_incident_id": "PINC1",
         "resolved_at": "2026-10-20T11:00:00Z",
+        "sanitized_html_url": "https://example.invalid/incidents/PINC1",
         "service": {
           "id": "PSVC1",
           "summary": "checkout-api",
@@ -38,8 +59,15 @@
           "url": "https://example.invalid/service-directory/PSVC1"
         },
         "service_id": "PSVC1",
+        "service_name": "checkout-api",
         "source_url": "https://example.invalid/incidents/PINC1?view=timeline",
         "status": "resolved",
+        "team_ids": [
+          "PTEAM1"
+        ],
+        "team_names": [
+          "Checkout"
+        ],
         "teams": [
           {
             "id": "PTEAM1",
@@ -48,20 +76,21 @@
           }
         ],
         "title": "Checkout latency high",
+        "triggered_by_rule": "CheckoutHigh5xxRate",
         "updated_at": "2026-10-20T11:00:00Z",
         "urgency": "high"
-      },
-      "schema_version": "1.0.0",
-      "scope_id": "pagerduty:account:synthetic-1",
-      "source_confidence": "reported",
-      "source_record_id": "PINC1",
-      "source_uri": "https://example.invalid/incidents/PINC1?view=timeline",
-      "stable_key": "443bbf556c8b7a9f829c086fb87e2ea8c25cff862364bfc1ecbcbb207beaeb42"
+      }
     },
     {
-      "generation_id": "generation-1",
       "kind": "incident.lifecycle_event",
+      "stable_key": "fc7f8d0f44939f62ee8b3272f5fd350c18a800dde226704e8932ab0c8cdeb2c4",
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
       "observed_at": "2026-10-20T12:00:00Z",
+      "scope_id": "pagerduty:account:synthetic-1",
+      "generation_id": "generation-1",
+      "source_uri": "https://example.invalid/incidents/PINC1/log_entries/PLOG1",
+      "source_record_id": "PLOG1",
       "payload": {
         "actor": {
           "id": "PSVC1",
@@ -77,18 +106,18 @@
         "provider_incident_id": "PINC1",
         "source_url": "https://example.invalid/incidents/PINC1/log_entries/PLOG1",
         "summary": "Triggered through the API"
-      },
-      "schema_version": "1.0.0",
-      "scope_id": "pagerduty:account:synthetic-1",
-      "source_confidence": "reported",
-      "source_record_id": "PLOG1",
-      "source_uri": "https://example.invalid/incidents/PINC1/log_entries/PLOG1",
-      "stable_key": "fc7f8d0f44939f62ee8b3272f5fd350c18a800dde226704e8932ab0c8cdeb2c4"
+      }
     },
     {
-      "generation_id": "generation-1",
       "kind": "incident.lifecycle_event",
+      "stable_key": "7836335b42dced4c7febc04dd23f912594b4c9cf9880aaaddef28e000ccb4cef",
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
       "observed_at": "2026-10-20T12:00:00Z",
+      "scope_id": "pagerduty:account:synthetic-1",
+      "generation_id": "generation-1",
+      "source_uri": "https://example.invalid/incidents/PINC1?view=timeline",
+      "source_record_id": "PLOG2",
       "payload": {
         "actor": {
           "id": "PUSER1",
@@ -104,18 +133,46 @@
         "provider_incident_id": "PINC1",
         "source_url": "https://example.invalid/incidents/PINC1?view=timeline",
         "summary": "Resolved by On Call One"
-      },
-      "schema_version": "1.0.0",
-      "scope_id": "pagerduty:account:synthetic-1",
-      "source_confidence": "reported",
-      "source_record_id": "PLOG2",
-      "source_uri": "https://example.invalid/incidents/PINC1?view=timeline",
-      "stable_key": "7836335b42dced4c7febc04dd23f912594b4c9cf9880aaaddef28e000ccb4cef"
+      }
     },
     {
-      "generation_id": "generation-1",
-      "kind": "change.record",
+      "kind": "incident.alert",
+      "stable_key": "53b86daa635e64c5098ccb1b0b5172e3f20fe030d4b84826a61c061140caea94",
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
       "observed_at": "2026-10-20T12:00:00Z",
+      "scope_id": "pagerduty:account:synthetic-1",
+      "generation_id": "generation-1",
+      "source_uri": "https://grafana.example.invalid/alerting/list",
+      "source_record_id": "PALERT1",
+      "payload": {
+        "alert_id": "PALERT1",
+        "alert_key": "checkout-high-5xx",
+        "collector_instance_id": "pagerduty-primary",
+        "created_at": "2026-10-20T10:15:00Z",
+        "incident_id": "PINC1",
+        "integration_name": "Events API v2",
+        "provider": "pagerduty",
+        "rule_name": "CheckoutHigh5xxRate",
+        "sanitized_source_url": "https://grafana.example.invalid/alerting/list",
+        "service_id": "PSVC1",
+        "service_name": "checkout-api",
+        "severity": "critical",
+        "source": "prometheus",
+        "status": "resolved",
+        "summary": "Checkout 5xx rate above 5%"
+      }
+    },
+    {
+      "kind": "change.record",
+      "stable_key": "0b177c021597ac1ee3a8ef440dee01e54811ff8a762161859bc6ed5115eb5158",
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "observed_at": "2026-10-20T12:00:00Z",
+      "scope_id": "pagerduty:account:synthetic-1",
+      "generation_id": "generation-1",
+      "source_uri": "https://example.invalid/change-events/PCHG1",
+      "source_record_id": "PCHG1",
       "payload": {
         "collector_instance_id": "pagerduty-primary",
         "links": [
@@ -141,19 +198,20 @@
         "source_url": "https://example.invalid/change-events/PCHG1",
         "summary": "Deploy checkout-api 2026.10.20",
         "timestamp": "2026-10-20T10:00:00Z"
-      },
-      "schema_version": "1.0.0",
-      "scope_id": "pagerduty:account:synthetic-1",
-      "source_confidence": "reported",
-      "source_record_id": "PCHG1",
-      "source_uri": "https://example.invalid/change-events/PCHG1",
-      "stable_key": "0b177c021597ac1ee3a8ef440dee01e54811ff8a762161859bc6ed5115eb5158"
+      }
     },
     {
-      "generation_id": "generation-1",
       "kind": "incident.record",
+      "stable_key": "dfc39908adf4f5b06b028f6a33eeed48ddb1e2193f15f09510691dc6f75dce59",
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
       "observed_at": "2026-10-20T12:00:00Z",
+      "scope_id": "pagerduty:account:synthetic-1",
+      "generation_id": "generation-1",
+      "source_uri": "https://pagerduty.example.invalid",
+      "source_record_id": "PINC2",
       "payload": {
+        "alert_count": 0,
         "assignments": null,
         "collector_instance_id": "pagerduty-primary",
         "created_at": "2026-10-20T11:30:00Z",
@@ -169,30 +227,42 @@
           "type": "service_reference"
         },
         "service_id": "PSVC2",
+        "service_name": "search-api",
         "source_url": "https://pagerduty.example.invalid",
         "status": "triggered",
         "teams": null,
         "title": "Search index lag",
         "updated_at": "2026-10-20T11:30:00Z",
         "urgency": "low"
-      },
+      }
+    },
+    {
+      "kind": "change.record",
+      "stable_key": "d57ebc4f93608c0923bb78762ae6aa1a05b9b253e952f7023955e7759ecb8e5e",
       "schema_version": "1.0.0",
-      "scope_id": "pagerduty:account:synthetic-1",
       "source_confidence": "reported",
-      "source_record_id": "PINC2",
-      "source_uri": "https://pagerduty.example.invalid",
-      "stable_key": "dfc39908adf4f5b06b028f6a33eeed48ddb1e2193f15f09510691dc6f75dce59"
+      "observed_at": "2026-10-20T12:00:00Z",
+      "scope_id": "pagerduty:account:synthetic-1",
+      "generation_id": "generation-1",
+      "source_uri": "https://example.invalid/change-events/PCHG2",
+      "source_record_id": "PCHG2",
+      "payload": {
+        "collector_instance_id": "pagerduty-primary",
+        "links": null,
+        "provider": "pagerduty",
+        "provider_change_id": "PCHG2",
+        "services": [
+          {
+            "id": "PSVC2",
+            "summary": "search-api",
+            "type": "service_reference"
+          }
+        ],
+        "source": "gitops",
+        "source_url": "https://example.invalid/change-events/PCHG2",
+        "summary": "Config rollout search-api",
+        "timestamp": "2026-10-20T11:10:00Z"
+      }
     }
-  ],
-  "generation": {
-    "freshness_hint": "aaee77f27209a218da23921e5ef09ab88b01b143689ffd6959e50e4813d0d30b",
-    "id": "generation-1",
-    "observed_at": "2026-10-20T12:00:00Z",
-    "trusted_deletion": false
-  },
-  "scope": {
-    "id": "pagerduty:account:synthetic-1",
-    "kind": "pagerduty_account"
-  },
-  "unchanged": false
+  ]
 }

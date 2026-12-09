@@ -19,13 +19,25 @@ const (
 	FactKindIncidentRecord = "incident.record"
 	// FactKindLifecycleEvent is one provider-reported incident timeline event.
 	FactKindLifecycleEvent = "incident.lifecycle_event"
-	// FactKindChangeRecord is one provider-reported change event related to an
+	// FactKindIncidentAlert is one credential-redacted alert grouped under an
 	// incident.
+	FactKindIncidentAlert = factschema.FactKindIncidentAlert
+	// FactKindChangeRecord is one provider-reported change event related to an
+	// incident or observed standalone.
 	FactKindChangeRecord = "change.record"
-	// FactKindObservedService is one live PagerDuty service.
+	// FactKindObservedService is one live PagerDuty technical or business
+	// service.
 	FactKindObservedService = "incident_routing.observed_pagerduty_service"
 	// FactKindObservedIntegration is one live PagerDuty service integration.
 	FactKindObservedIntegration = "incident_routing.observed_pagerduty_integration"
+	// FactKindObservedEscalationPolicy is one live PagerDuty escalation policy.
+	FactKindObservedEscalationPolicy = factschema.FactKindIncidentRoutingObservedPagerDutyEscalationPolicy
+	// FactKindObservedSchedule is one live PagerDuty on-call schedule and its
+	// current responder roster.
+	FactKindObservedSchedule = factschema.FactKindIncidentRoutingObservedPagerDutySchedule
+	// FactKindObservedServiceDependency is one live PagerDuty service
+	// dependency relationship.
+	FactKindObservedServiceDependency = factschema.FactKindIncidentRoutingObservedPagerDutyServiceDependency
 	// FactKindCoverageWarning is one bounded coverage gap while collecting
 	// incident-routing evidence.
 	FactKindCoverageWarning = "incident_routing.coverage_warning"
@@ -64,25 +76,40 @@ func NewIncidentRecordFact(ctx EnvelopeContext, incident Incident) (sdk.Fact, er
 		"resolved_at":           timeString(incident.ResolvedAt),
 		"source_url":            safeSourceURI(firstNonBlank(incident.HTMLURL, ctx.SourceURI)),
 	}
+	teamIDs := referenceIDs(incident.Teams)
+	teamNames := referenceNames(incident.Teams)
+	var alertCount *int
+	if incident.AlertCount != nil && *incident.AlertCount >= 0 {
+		v := *incident.AlertCount
+		alertCount = &v
+	}
 	if err := mergeContractPayload(payload, func() (map[string]any, error) {
 		return factschema.EncodeIncidentRecord(incidentv1.IncidentRecord{
-			Provider:            ProviderPagerDuty,
-			ProviderIncidentID:  strings.TrimSpace(incident.ID),
-			IncidentNumber:      int64Ptr(incident.IncidentNumber),
-			Title:               stringPtr(strings.TrimSpace(incident.Title)),
-			Status:              stringPtr(strings.TrimSpace(incident.Status)),
-			Urgency:             stringPtr(strings.TrimSpace(incident.Urgency)),
-			Priority:            serviceReferencePtr(incident.Priority),
-			ServiceID:           stringPtr(strings.TrimSpace(incident.Service.ID)),
-			Service:             serviceReferencePtr(incident.Service),
-			EscalationPolicy:    serviceReferencePtr(incident.Escalation),
-			Teams:               serviceReferences(incident.Teams),
-			Assignments:         serviceReferences(incident.Assignments),
-			CreatedAt:           stringPtr(timeString(incident.CreatedAt)),
-			UpdatedAt:           stringPtr(timeString(incident.UpdatedAt)),
-			ResolvedAt:          stringPtr(timeString(incident.ResolvedAt)),
-			SourceURL:           stringPtr(safeSourceURI(firstNonBlank(incident.HTMLURL, ctx.SourceURI))),
-			CollectorInstanceID: stringPtr(ctx.CollectorInstanceID),
+			Provider:             ProviderPagerDuty,
+			ProviderIncidentID:   strings.TrimSpace(incident.ID),
+			IncidentNumber:       int64Ptr(incident.IncidentNumber),
+			Title:                stringPtr(strings.TrimSpace(incident.Title)),
+			Status:               stringPtr(strings.TrimSpace(incident.Status)),
+			Urgency:              stringPtr(strings.TrimSpace(incident.Urgency)),
+			Priority:             serviceReferencePtr(incident.Priority),
+			ServiceID:            stringPtr(strings.TrimSpace(incident.Service.ID)),
+			Service:              serviceReferencePtr(incident.Service),
+			ServiceName:          optionalStringPtr(incident.Service.Summary),
+			EscalationPolicy:     serviceReferencePtr(incident.Escalation),
+			EscalationPolicyID:   optionalStringPtr(incident.Escalation.ID),
+			EscalationPolicyName: optionalStringPtr(incident.Escalation.Summary),
+			Teams:                serviceReferences(incident.Teams),
+			TeamIDs:              teamIDs,
+			TeamNames:            teamNames,
+			Assignments:          serviceReferences(incident.Assignments),
+			AlertCount:           alertCount,
+			TriggeredByRule:      optionalStringPtr(incident.TriggeredByRule),
+			CreatedAt:            stringPtr(timeString(incident.CreatedAt)),
+			UpdatedAt:            stringPtr(timeString(incident.UpdatedAt)),
+			ResolvedAt:           stringPtr(timeString(incident.ResolvedAt)),
+			SourceURL:            stringPtr(safeSourceURI(firstNonBlank(incident.HTMLURL, ctx.SourceURI))),
+			SanitizedHTMLURL:     optionalStringPtr(strictSourceURI(incident.HTMLURL)),
+			CollectorInstanceID:  stringPtr(ctx.CollectorInstanceID),
 		})
 	}); err != nil {
 		return sdk.Fact{}, err

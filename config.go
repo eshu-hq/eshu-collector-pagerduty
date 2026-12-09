@@ -205,7 +205,7 @@ func (c rawConfig) validate(getenv func(string) string) (Config, error) {
 		PaginationMaxPages:      c.PaginationMaxPages,
 		PaginationMaxRecords:    c.PaginationMaxRecords,
 	}
-	if target.ConfigValidationEnabled && target.ConfigResourceLimit == 0 {
+	if (target.ConfigValidationEnabled || len(target.AllowedServiceIDs) > 0) && target.ConfigResourceLimit == 0 {
 		target.ConfigResourceLimit = 100
 	}
 	if maxResultBytes == 0 {

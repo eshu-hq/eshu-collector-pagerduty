@@ -28,9 +28,11 @@ Identity card: `dev.eshu.collector.pagerduty`, version `0.1.4`, collector kind `
 
 ## Claim budgets and big accounts
 
-Each claim runs against the host's hard kill line at initial lease expiry (the worker setting `ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL`, named in the example config). The collector stops starting provider calls `min(2s, 5% of remaining time)` early and returns retryable `claim_deadline_exceeded` with no facts, never a partial. An incomplete incident sweep doesn't get committed, which saves future-you from reasoning over half a timeline.
+Each claim runs against the host's hard kill line at initial lease expiry (the worker setting `ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL`, named in the example config). The collector clamps its context `min(2s, 5% of remaining time)` before the claim deadline so it finishes cleanly instead of being killed mid-request.
 
-Do the math before you scale up. Reads are sequential, with two calls per incident plus per-service calls when config validation is on. A busy account inside a 6-hour lookback can outgrow the 60s worker default the example warns about. The example suggests at least the 5 minutes the reference deployment used. We'll be candid: no timing proof against a production-sized account exists yet, so measure yours early.
+Per-incident child reads (log entries, related change events, and alerts) run in parallel across an 8-worker fan-out pool sharing a 10 req/s token bucket. At 80% of the claim-deadline budget, the fan-out stops starting new incidents and ships the collected remainder as `partial` with bounded per-incident `deadline_budget` warnings (up to 100 per-incident warnings plus a summary warning) instead of discarding the sweep. If standalone `/change_events` or optional routing configuration hits the deadline after incidents are collected, that phase also marks the result `partial` with a `deadline_budget` warning while hydrating already-fetched metadata. Only when the deadline expires before the top-level incident list completes (or before work begins) does the collector return retryable `claim_deadline_exceeded` with no facts.
+
+Do the math before you scale up. Even with 8 parallel fan-out workers (three calls per incident plus standalone change events and optional config/routing reads), a busy account inside a 6-hour lookback can outgrow the 60s worker default the example warns about. The example suggests at least the 5 minutes the reference deployment used, and you should measure against your own account volume early.
 
 ## Signals to watch
 
@@ -43,7 +45,7 @@ Results finish in one of four states:
 
 The collector fills in fact count, warning count, and source latency, and the host records the failure class from the result. You'll also get one `collector health: {...}` line per claim on stderr. That's gold during local runs, but the host's process runner keeps only a byte count and drops the text, so don't wire alerts to it. To chase a failure class, run the collector locally with the activation's config and a recorded request. That reproduces most mysteries in minutes.
 
-Metrics, honestly: the manifest declares `telemetry.metricsPrefix: eshu_dp_pagerduty_collector_`, but nothing here emits a metric under it, and there's no metrics endpoint. The result's failure class is your operator signal today.
+Metrics: the collector records bounded counters and gauges under the manifest-declared prefix `eshu_dp_pagerduty_collector_` (`claims_total`, `claim_duration_seconds`, `facts_emitted_total`, `api_requests_total`, `pages_fetched_total`, `warnings_total`, `redactions_total`, `deadline_skips_total`, and `result_bytes`). Each per-claim `collector health: {...}` summary includes the `metrics` snapshot, and `Metrics.FormatPrometheus()` renders Prometheus text exposition format (the stdio process runner does not expose a long-running HTTP scrape port).
 
 ## Troubleshooting
 
@@ -89,8 +91,8 @@ Exact pins from `go.mod`, no `replace` directives. If this page and the file eve
 
 | Module | Pin |
 | --- | --- |
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.2.0-rc.1` |
-| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.1.0-rc.5` |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.2.0-rc.4` |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.1.0-rc.21` |
 | `gopkg.in/yaml.v3` | `v3.0.1` |
 
-Go version in `go.mod`: `1.26.10`.
+Go version in `go.mod`: `1.26.11`.

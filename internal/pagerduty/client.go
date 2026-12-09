@@ -5,6 +5,7 @@ package pagerduty
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/eshu-hq/eshu-collector-pagerduty/internal/httpx"
@@ -37,18 +39,33 @@ type ClientConfig struct {
 	// Client performs requests; nil selects a bounded client that does not
 	// follow redirects.
 	Client httpx.HTTPDoer
+	// Now provides the clock for fan-out deadline budget checks; nil selects
+	// time.Now.
+	Now func() time.Time
+	// OnRequest is an optional observer called after each PagerDuty API call
+	// with the bounded operation token and HTTP status code (0 on transport
+	// failure).
+	OnRequest func(operation string, statusCode int)
 }
 
-// Client reads PagerDuty incidents, log entries, related change events, and
-// optional live service configuration through the PagerDuty REST API.
+// Client reads PagerDuty incidents, log entries, related change events, alerts,
+// standalone change events, and optional live service/routing configuration
+// through the PagerDuty REST API.
 type Client struct {
-	baseURL *url.URL
-	token   string
-	client  httpx.HTTPDoer
+	baseURL   *url.URL
+	token     string
+	client    httpx.HTTPDoer
+	nowFn     func() time.Time
+	onRequest func(operation string, statusCode int)
 	// limiter paces every PagerDuty call at the shared request rate. Nil
 	// disables pacing (unit tests cover logic; TestRateLimiter* covers the
 	// bucket, and fanout tests opt out explicitly).
 	limiter *requestLimiter
+
+	vendorMu        sync.Mutex
+	vendorLoaded    bool
+	vendorTruncated bool
+	vendorNames     map[string]string
 }
 
 // NewClient validates configuration and returns a PagerDuty REST client.
@@ -71,11 +88,20 @@ func NewClient(config ClientConfig) (*Client, error) {
 		client = httpx.DefaultHTTPClient(0)
 	}
 	return &Client{
-		baseURL: baseURL,
-		token:   token,
-		client:  client,
-		limiter: newRequestLimiter(fanoutRequestsPerSecond, fanoutRateBurst),
+		baseURL:   baseURL,
+		token:     token,
+		client:    client,
+		nowFn:     config.Now,
+		onRequest: config.OnRequest,
+		limiter:   newRequestLimiter(fanoutRequestsPerSecond, fanoutRateBurst),
 	}, nil
+}
+
+func (c *Client) now() time.Time {
+	if c != nil && c.nowFn != nil {
+		return c.nowFn()
+	}
+	return time.Now()
 }
 
 func isLoopbackHost(host string) bool {
@@ -103,10 +129,19 @@ func (c *Client) CollectIncidentEvidence(
 	if err != nil {
 		return CollectionResult{}, err
 	}
+	active, activePages, activeTruncated, err := c.listActiveIncidents(ctx, target, bounds)
+	if err != nil {
+		return CollectionResult{}, err
+	}
+	pages += activePages
+	truncated = truncated || activeTruncated
+	incidents = mergeIncidents(incidents, active)
+
 	result := CollectionResult{
 		Incidents:           incidents,
 		LifecycleEvents:     map[string][]LifecycleEvent{},
 		RelatedChangeEvents: map[string][]ChangeEvent{},
+		Alerts:              map[string][]IncidentAlert{},
 		PagesFetched:        pages,
 	}
 	if truncated {
@@ -126,13 +161,10 @@ func (c *Client) CollectIncidentEvidence(
 			Reason:        ConfigWarningUnsupported,
 		})
 	}
-	// The per-incident fan-out runs log-entry and change-event reads in parallel
-	// across a bounded worker pool so a full-window incident list fits the
-	// claim-deadline budget (eshu-hq/eshu#8863). Outcomes assemble in incident
-	// order, preserving the historical warning sequence. Unsafe identifiers
-	// never reach a request path; a retryable child failure degrades to a
-	// warning after one Retry-After-respecting retry, while a non-retryable
-	// log-entry failure still fails the claim.
+	// The per-incident fan-out runs log-entry, change-event, and alert reads in
+	// parallel across a bounded worker pool so a full-window incident list fits
+	// the claim-deadline budget (eshu-hq/eshu#8863). Outcomes assemble in
+	// incident order, preserving deterministic warning order.
 	children, err := c.collectChildren(ctx, target, bounds, incidents)
 	if err != nil {
 		return CollectionResult{}, err
@@ -140,12 +172,72 @@ func (c *Client) CollectIncidentEvidence(
 	result.Incidents = children.Incidents
 	result.LifecycleEvents = children.LifecycleEvents
 	result.RelatedChangeEvents = children.RelatedChangeEvents
+	result.Alerts = children.Alerts
 	result.PagesFetched += children.PagesFetched
+	result.DeadlineSkips += children.DeadlineSkips
 	result.Warnings = append(result.Warnings, children.Warnings...)
 	if children.Truncated {
 		result.Truncated = true
 	}
+
+	c.collectStandaloneChanges(ctx, target, window, bounds, &result)
 	return result, nil
+}
+
+func (c *Client) collectStandaloneChanges(
+	ctx context.Context,
+	target TargetConfig,
+	window CollectionWindow,
+	bounds paginationBounds,
+	result *CollectionResult,
+) {
+	if ctx.Err() != nil {
+		result.Truncated = true
+		result.Warnings = append(result.Warnings, ConfigWarning{
+			ResourceClass: ConfigResourceClassChangeEvent,
+			Reason:        ConfigWarningDeadlineBudget,
+		})
+		return
+	}
+	changes, pages, truncated, err := c.listStandaloneChangeEvents(ctx, target, window, bounds)
+	result.PagesFetched += pages
+	if err != nil {
+		if ctx.Err() != nil {
+			result.Truncated = true
+			result.Warnings = append(result.Warnings, ConfigWarning{
+				ResourceClass: ConfigResourceClassChangeEvent,
+				Reason:        ConfigWarningDeadlineBudget,
+			})
+			return
+		}
+		if isNotFoundError(err) {
+			return
+		}
+		if warning, ok := configWarningFromError(ConfigResourceClassChangeEvent, "", err); ok {
+			result.Warnings = append(result.Warnings, warning)
+			return
+		}
+		result.Warnings = append(result.Warnings, ConfigWarning{
+			ResourceClass: ConfigResourceClassChangeEvent,
+			Reason:        ConfigWarningPartial,
+		})
+		return
+	}
+	if truncated {
+		result.Truncated = true
+		result.Warnings = append(result.Warnings, ConfigWarning{
+			ResourceClass: ConfigResourceClassChangeEvent,
+			Reason:        ConfigWarningTruncated,
+		})
+	}
+	kept, dropped := keepIdentified(changes, func(ch ChangeEvent) string { return ch.ID })
+	if dropped {
+		result.Warnings = append(result.Warnings, ConfigWarning{
+			ResourceClass: ConfigResourceClassChangeEvent,
+			Reason:        ConfigWarningUnsupported,
+		})
+	}
+	result.StandaloneChangeEvents = kept
 }
 
 // keepIdentified returns the items whose ID is not blank and whether any item
@@ -270,11 +362,12 @@ func (c *Client) getJSON(ctx context.Context, path string, values url.Values, ou
 	if err := c.limiter.take(ctx); err != nil {
 		return err
 	}
-	return httpx.DoJSON(ctx, httpx.JSONRequest{
+	op := operationForPath(path)
+	err := httpx.DoJSON(ctx, httpx.JSONRequest{
 		Provider:  "pagerduty",
 		BaseURL:   c.baseURL,
 		Endpoint:  path,
-		Operation: operationForPath(path),
+		Operation: op,
 		Query:     values,
 		Out:       out,
 		Client:    c.client,
@@ -282,6 +375,19 @@ func (c *Client) getJSON(ctx context.Context, path string, values url.Values, ou
 			req.Header.Set("Authorization", "Token token="+c.token)
 		},
 	})
+	if c.onRequest != nil {
+		status := http.StatusOK
+		if err != nil {
+			var pdErr httpx.HTTPError
+			if errors.As(err, &pdErr) {
+				status = pdErr.StatusCode
+			} else {
+				status = 0
+			}
+		}
+		c.onRequest(op, status)
+	}
+	return err
 }
 
 // operationForPath maps a PagerDuty REST path to its bounded failure operation
@@ -294,6 +400,22 @@ func operationForPath(path string) string {
 		return "list_incidents"
 	case "/services":
 		return "list_services"
+	case "/change_events":
+		return "list_standalone_change_events"
+	case "/vendors":
+		return "list_vendors"
+	case "/teams":
+		return "list_teams"
+	case "/escalation_policies":
+		return "list_escalation_policies"
+	case "/schedules":
+		return "list_schedules"
+	case "/oncalls":
+		return "list_oncalls"
+	case "/business_services":
+		return "list_business_services"
+	case "/service_dependencies":
+		return "list_service_dependencies"
 	}
 	if strings.HasPrefix(path, "/incidents/") {
 		switch {
@@ -301,6 +423,8 @@ func operationForPath(path string) string {
 			return "list_log_entries"
 		case strings.HasSuffix(path, "/related_change_events"):
 			return "list_change_events"
+		case strings.HasSuffix(path, "/alerts"):
+			return "list_incident_alerts"
 		}
 		return ""
 	}
@@ -311,6 +435,10 @@ func operationForPath(path string) string {
 		if !strings.Contains(strings.TrimPrefix(path, "/services/"), "/") {
 			return "read_service"
 		}
+	}
+	if strings.HasPrefix(path, "/service_dependencies/technical_services/") ||
+		strings.HasPrefix(path, "/service_dependencies/business_services/") {
+		return "list_service_dependencies"
 	}
 	return ""
 }

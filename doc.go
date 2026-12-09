@@ -9,10 +9,11 @@
 // standard input and reads one collector-sdk/v1alpha1 Result from its standard
 // output. The package turns that Request into PagerDuty REST reads and the
 // Result into the incident-context fact kinds the Eshu core already owns:
-// incident.record, incident.lifecycle_event, change.record, and the
-// incident_routing observed-service, observed-integration, and coverage-warning
-// kinds. The host builds the durable envelope, validates the Result, and owns
-// claims, leases, and commits.
+// incident.record, incident.lifecycle_event, incident.alert, change.record,
+// and the incident_routing observed-service, observed-integration,
+// observed-escalation-policy, observed-schedule, observed-service-dependency,
+// and coverage-warning kinds. The host builds the durable envelope, validates
+// the Result, and owns claims, leases, and commits.
 //
 // Boundary: this package imports only the published SDK modules
 // (sdk/go/collector, sdk/go/factschema), the standard library, and this
