@@ -110,12 +110,14 @@ func TestPaginationRequestLimit(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct{ configured, remaining, want int }{
-		{0, 1000, 0},   // unset limit and a large allowance keep the provider default
-		{0, 100, 0},    // exactly the provider ceiling keeps the default
+		{0, 1000, 100}, // unset limit requests PagerDuty max page size (100)
+		{0, 100, 100},  // allowance equal to provider ceiling requests 100
+		{0, 0, 100},    // unset limit with no allowance cap requests 100
 		{0, 30, 30},    // the allowance is below the provider page: shrink
 		{25, 1000, 25}, // a configured page size is honored
 		{25, 10, 10},   // the allowance shrinks a configured page size
 		{25, 0, 25},    // no allowance cap
+		{150, 1000, 100},
 	}
 	for _, test := range tests {
 		if got := paginationRequestLimit(test.configured, test.remaining); got != test.want {

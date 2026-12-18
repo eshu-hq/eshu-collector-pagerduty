@@ -31,7 +31,7 @@ config:
   # Optional credential-free URI recorded as the fallback source reference.
   # source_uri: https://example.pagerduty.com
   incident_lookback: 6h
-  # Page sizes (0 selects the PagerDuty default, maximum 100).
+  # Page sizes (0 requests PagerDuty's maximum of 100, bounded by remaining pagination_max_records).
   incident_limit: 100
   log_entry_limit: 100
   change_event_limit: 100
