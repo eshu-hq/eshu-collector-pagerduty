@@ -14,7 +14,7 @@ Choose your scope ID like you'll keep it, because you will. Scope IDs sit inside
 | `api_base_url` | Optional. Defaults to `https://api.pagerduty.com`. Plain `http` is accepted only for a loopback host, which mostly helps local testing. |
 | `source_uri` | Optional. A credential-free fallback source reference. |
 | `incident_lookback` | How far back windowed incidents and standalone change events get read. Example and default: `6h`. Active open incidents (`triggered`/`acknowledged`) are also queried alongside the window so long-running incidents never miss updates. |
-| `incident_limit`, `log_entry_limit`, `change_event_limit` | Page sizes from `0` to `100`. Zero lets PagerDuty pick its default. |
+| `incident_limit`, `log_entry_limit`, `change_event_limit` | Page sizes from `0` to `100`. Zero requests PagerDuty's maximum page size (`100`), bounded by remaining `pagination_max_records`. |
 | `pagination_max_pages`, `pagination_max_records` | Hard bounds per list, `10` pages and `1000` records in the example. Hit a bound with more waiting and you get a truncation warning, so the cutoff never hides. |
 | `allowed_service_ids` | Optional. Read only these services instead of every service in the account. Naming services here also turns on service reads for them. |
 | `config_validation_enabled` | Turn it on to read live services (technical and business), integrations with resolved vendor names, escalation policies, schedules with current on-calls, teams, and service dependencies across the account. Naming `allowed_service_ids` also enables scoped config reads. |

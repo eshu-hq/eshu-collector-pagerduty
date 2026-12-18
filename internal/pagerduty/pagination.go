@@ -18,9 +18,9 @@ const (
 	// eshu-hq/eshu (maxPagerDutyPaginationRecords).
 	MaxPaginationRecordsBound = 5000
 	// pagerDutyMaxPageSize is PagerDuty's per-request page ceiling (the
-	// provider clamps a larger `limit` to this). It is the assumed natural
-	// page size when a target sets no explicit per-resource limit, used to
-	// decide when the remaining record allowance must shrink the final page.
+	// provider clamps a larger `limit` to this). When a target sets no explicit
+	// per-resource limit (0), requests explicitly ask for this ceiling instead
+	// of omitting `limit` (which would leave PagerDuty at its 25-record default).
 	pagerDutyMaxPageSize = 100
 )
 
@@ -50,39 +50,30 @@ func paginationBoundsForTarget(target TargetConfig) paginationBounds {
 // paginationRequestLimit returns the `limit` query value one page should
 // request so the final page never over-fetches past the remaining record
 // allowance. configuredLimit is the target's per-resource page size (0 =
-// unset, use the provider default). remaining is maxRecords minus records
-// already fetched. A zero return means "send no limit param" (provider
-// default page size).
+// unset, request pagerDutyMaxPageSize so PagerDuty does not fall back to its
+// 25-record default). remaining is maxRecords minus records already fetched.
 //
-// The remaining allowance only shrinks the request when it is smaller than
-// the page that would otherwise be fetched: with a configured limit it caps
-// to min(configuredLimit, remaining); with no configured limit it caps only
-// when remaining is below the provider page ceiling (otherwise it returns 0
-// to preserve the pre-pagination behavior of omitting `limit`). This is the
-// over-fetch-avoidance half of the maxRecords bound; paginateOffset still
-// trims the accumulated output defensively in case a server ignores the cap.
+// Values outside (0, pagerDutyMaxPageSize] default to pagerDutyMaxPageSize,
+// and a positive remaining allowance smaller than that shrinks the request to
+// remaining. This is the over-fetch-avoidance half of the maxRecords bound;
+// paginateOffset still trims the accumulated output defensively in case a
+// server ignores the cap.
 func paginationRequestLimit(configuredLimit, remaining int) int {
-	natural := configuredLimit
-	if natural <= 0 {
-		natural = pagerDutyMaxPageSize
+	limit := configuredLimit
+	if limit <= 0 || limit > pagerDutyMaxPageSize {
+		limit = pagerDutyMaxPageSize
 	}
-	limit := natural
 	if remaining > 0 && remaining < limit {
 		limit = remaining
-	}
-	if configuredLimit <= 0 && limit >= pagerDutyMaxPageSize {
-		// No configured limit and no binding remaining cap: keep the original
-		// behavior of omitting the `limit` param (provider default page size).
-		return 0
 	}
 	return limit
 }
 
 // paginateOffset drives one PagerDuty classic offset-paginated resource
 // fetch. fetchPage requests one page at the given offset, honoring the
-// requestLimit hint (a positive value it must apply to the request's `limit`
-// so the final page cannot over-fetch past maxRecords; zero means "no cap /
-// provider default"), and returns how many items it decoded and whether the
+// requestLimit hint (a positive remaining-record allowance it must apply to
+// the request's `limit` so the final page cannot over-fetch past maxRecords),
+// and returns how many items it decoded and whether the
 // server signaled another page is available (the response's "more" field).
 // PagerDuty's classic REST v2 pagination omits a reliable "total" unless the
 // caller opts in, so "more" is the only signal paginateOffset trusts.

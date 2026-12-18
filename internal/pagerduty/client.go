@@ -23,6 +23,11 @@ import (
 // configures no API base URL.
 const DefaultAPIBaseURL = "https://api.pagerduty.com"
 
+// incidentSortByNewestFirst requests newest incidents first from GET /incidents.
+// PagerDuty REST API v2 defaults to incident_number:asc (oldest first), which
+// would drop the newest incidents first if pagination hits a page or record cap.
+const incidentSortByNewestFirst = "created_at:desc"
+
 // safePathID admits the identifier shapes PagerDuty issues (for example
 // "P1ABCDE"). Identifiers become URL path segments for per-incident and
 // per-service reads, so a provider value such as ".." or one that contains a
@@ -261,6 +266,7 @@ func (c *Client) listIncidents(
 	var all []incidentJSON
 	pages, records, truncated, err := paginateOffset(ctx, bounds, func(ctx context.Context, offset int, requestLimit int) (int, bool, error) {
 		values := url.Values{}
+		values.Set("sort_by", incidentSortByNewestFirst)
 		if !window.Since.IsZero() {
 			values.Set("since", window.Since.UTC().Format(time.RFC3339))
 		}

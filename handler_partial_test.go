@@ -101,6 +101,35 @@ func TestHandlePaginationNaturalExhaustionIsNotTruncation(t *testing.T) {
 	}
 }
 
+// TestHandleIncidentQueriesRequestNewestFirstAndLimit100 proves both windowed
+// and active incident requests set sort_by=created_at:desc and explicit
+// limit=100 when incident_limit is unset (0).
+func TestHandleIncidentQueriesRequestNewestFirstAndLimit100(t *testing.T) {
+	t.Parallel()
+
+	_, _, server := runFixture(t, "empty", nil)
+	var sawWindowed, sawActive bool
+	for _, req := range server.recorded() {
+		if req.Path != "/incidents" {
+			continue
+		}
+		if len(req.Query["statuses[]"]) > 0 {
+			sawActive = true
+		} else {
+			sawWindowed = true
+		}
+		if got := req.Query["sort_by"]; !reflect.DeepEqual(got, []string{"created_at:desc"}) {
+			t.Errorf("request %s (statuses=%v) sort_by = %v, want [created_at:desc]", req.Path, req.Query["statuses[]"], got)
+		}
+		if got := req.Query["limit"]; !reflect.DeepEqual(got, []string{"100"}) {
+			t.Errorf("request %s (statuses=%v) limit = %v, want [100]", req.Path, req.Query["statuses[]"], got)
+		}
+	}
+	if !sawWindowed || !sawActive {
+		t.Fatalf("sawWindowed=%t sawActive=%t, want both true", sawWindowed, sawActive)
+	}
+}
+
 // TestHandleAllowedServiceIDsScopeIncidentsAndConfig proves the allowlist is
 // sent as service_ids[] (trimmed, de-duplicated), config reads go through the
 // per-service endpoint instead of the account-wide list, and hidden or missing
