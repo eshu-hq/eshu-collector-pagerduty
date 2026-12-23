@@ -26,6 +26,7 @@ func (c *Client) listActiveIncidents(
 		values.Add("statuses[]", "triggered")
 		values.Add("statuses[]", "acknowledged")
 		values.Set("date_range", "all")
+		values.Set("sort_by", incidentSortByNewestFirst)
 		if limit := paginationRequestLimit(target.IncidentLimit, requestLimit); limit > 0 {
 			values.Set("limit", strconv.Itoa(limit))
 		}
