@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/httpx"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 const (
@@ -339,7 +339,7 @@ func readChildPages[T any](
 	}
 	limited := false
 	noteLimited := func(err error) {
-		var pdErr httpx.HTTPError
+		var pdErr transport.HTTPError
 		if !limited && errors.As(err, &pdErr) && pdErr.StatusCode == http.StatusTooManyRequests {
 			limited = true
 			warnings = append(warnings, ConfigWarning{
@@ -398,7 +398,7 @@ func childRetryWait(ctx context.Context, err error) (time.Duration, bool) {
 
 func childRetryWaitAt(ctx context.Context, nowFn func() time.Time, err error) (time.Duration, bool) {
 	var wait time.Duration
-	var pdErr httpx.HTTPError
+	var pdErr transport.HTTPError
 	if errors.As(err, &pdErr) {
 		wait = pdErr.RetryAfterDelay()
 	}
