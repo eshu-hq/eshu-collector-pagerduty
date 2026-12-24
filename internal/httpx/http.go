@@ -9,8 +9,7 @@
 // module and not part of the public SDK. Only the parts this collector uses
 // are copied.
 //
-// TODO(eshu-hq/eshu#8851): replace this package with the published eshu-sdk
-// helper when eshu-hq/eshu#8851 lands.
+// Replace this package with the published eshu-sdk HTTP helper once available.
 //
 // Two intentional hardening differences from the in-tree helper:
 //   - DefaultHTTPClient refuses redirects, so a redirect response is a bounded

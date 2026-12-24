@@ -168,7 +168,7 @@ func (c *Client) CollectIncidentEvidence(
 	}
 	// The per-incident fan-out runs log-entry, change-event, and alert reads in
 	// parallel across a bounded worker pool so a full-window incident list fits
-	// the claim-deadline budget (eshu-hq/eshu#8863). Outcomes assemble in
+	// the claim-deadline budget. Outcomes assemble in
 	// incident order, preserving deterministic warning order.
 	children, err := c.collectChildren(ctx, target, bounds, incidents)
 	if err != nil {

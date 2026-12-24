@@ -9,8 +9,8 @@
 // to the core module and the public SDK does not publish a stable-ID helper
 // yet.
 //
-// TODO(eshu-hq/eshu#8851): replace this package with the published eshu-sdk
-// helper when eshu-hq/eshu#8851 lands.
+// Replace this package with the published eshu-sdk stable-ID helper once
+// available.
 //
 // These ids are persisted graph identity. Any change to the hashed bytes
 // orphans every node written under the old id, so stableid_test.go pins the

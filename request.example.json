@@ -1,0 +1,91 @@
+{
+  "protocol_version": "collector-sdk/v1alpha1",
+  "claim": {
+    "component_id": "dev.eshu.collector.pagerduty",
+    "instance_id": "pagerduty-example",
+    "collector_kind": "pagerduty",
+    "source_system": "pagerduty",
+    "scope": {
+      "id": "pagerduty:account:example-account",
+      "kind": "pagerduty_account"
+    },
+    "source_run_id": "run-example-1",
+    "generation_id": "generation-example-1",
+    "work_item_id": "work-example-1",
+    "fencing_token": "1",
+    "attempt": 1,
+    "deadline": "2099-01-01T00:00:00Z",
+    "config_handle": "component-config:pagerduty"
+  },
+  "contract": {
+    "protocol_version": "collector-sdk/v1alpha1",
+    "facts": [
+      {
+        "kind": "incident.record",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident.lifecycle_event",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident.alert",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "change.record",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident_routing.observed_pagerduty_service",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident_routing.observed_pagerduty_integration",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident_routing.observed_pagerduty_escalation_policy",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident_routing.observed_pagerduty_schedule",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident_routing.observed_pagerduty_service_dependency",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident_routing.coverage_warning",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      }
+    ]
+  },
+  "config": {
+    "scope_id": "pagerduty:account:example-account",
+    "account_id": "example-account",
+    "token_env": "ESHU_PAGERDUTY_API_TOKEN",
+    "api_base_url": "https://api.pagerduty.com",
+    "source_uri": "https://example.pagerduty.com",
+    "incident_lookback": "6h",
+    "incident_limit": 100,
+    "log_entry_limit": 100,
+    "change_event_limit": 100,
+    "pagination_max_pages": 10,
+    "pagination_max_records": 1000,
+    "config_validation_enabled": false,
+    "config_resource_limit": 100,
+    "max_result_bytes": 3500000
+  }
+}
