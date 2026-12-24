@@ -124,20 +124,16 @@ type recordedRequest struct {
 	Authorization string
 }
 
-// fixtureServer replays testdata/source/<name>.json and records requests.
-type fixtureServer struct {
-	*httptest.Server
+// fixtureHandler replays testdata/source/<name>.json and records requests. It
+// implements both http.Handler and httpx.HTTPDoer so tests can exercise the
+// collector in memory via httptest.NewRecorder without binding a TCP listener.
+type fixtureHandler struct {
+	fixture  fixtureFile
 	mu       sync.Mutex
 	requests []recordedRequest
 }
 
-func (s *fixtureServer) recorded() []recordedRequest {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]recordedRequest(nil), s.requests...)
-}
-
-func newFixtureServer(t *testing.T, name string) *fixtureServer {
+func newFixtureHandler(t *testing.T, name string) *fixtureHandler {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", "source", name+".json"))
 	if err != nil {
@@ -147,41 +143,74 @@ func newFixtureServer(t *testing.T, name string) *fixtureServer {
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatalf("decode fixture %s: %v", name, err)
 	}
-	server := &fixtureServer{}
-	server.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		server.mu.Lock()
-		server.requests = append(server.requests, recordedRequest{
-			Path: r.URL.Path, Query: r.URL.Query(), Authorization: r.Header.Get("Authorization"),
-		})
-		server.mu.Unlock()
-		offset := 0
-		if raw := r.URL.Query().Get("offset"); raw != "" {
-			offset, _ = strconv.Atoi(raw)
+	return &fixtureHandler{fixture: fixture}
+}
+
+func (h *fixtureHandler) recorded() []recordedRequest {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]recordedRequest(nil), h.requests...)
+}
+
+func (h *fixtureHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	h.requests = append(h.requests, recordedRequest{
+		Path: r.URL.Path, Query: r.URL.Query(), Authorization: r.Header.Get("Authorization"),
+	})
+	h.mu.Unlock()
+	offset := 0
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		offset, _ = strconv.Atoi(raw)
+	}
+	hasStatuses := len(r.URL.Query()["statuses[]"]) > 0
+	for _, response := range h.fixture.Responses {
+		if response.Path != r.URL.Path || response.Offset != offset {
+			continue
 		}
-		hasStatuses := len(r.URL.Query()["statuses[]"]) > 0
-		for _, response := range fixture.Responses {
-			if response.Path != r.URL.Path || response.Offset != offset {
-				continue
-			}
-			if response.HasStatus != nil && *response.HasStatus != hasStatuses {
-				continue
-			}
-			for key, value := range response.Header {
-				w.Header().Set(key, value)
-			}
-			status := response.Status
-			if status == 0 {
-				status = http.StatusOK
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(status)
-			_, _ = w.Write(response.Body)
-			return
+		if response.HasStatus != nil && *response.HasStatus != hasStatuses {
+			continue
+		}
+		for key, value := range response.Header {
+			w.Header().Set(key, value)
+		}
+		status := response.Status
+		if status == 0 {
+			status = http.StatusOK
 		}
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"error":{"message":"fixture has no response"}}`))
-	}))
+		w.WriteHeader(status)
+		_, _ = w.Write(response.Body)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write([]byte(`{"error":{"message":"fixture has no response"}}`))
+}
+
+func (h *fixtureHandler) Do(req *http.Request) (*http.Response, error) {
+	if err := req.Context().Err(); err != nil {
+		return nil, err
+	}
+	recorder := httptest.NewRecorder()
+	h.ServeHTTP(recorder, req)
+	resp := recorder.Result()
+	resp.Request = req
+	return resp, nil
+}
+
+// fixtureServer wraps fixtureHandler in a loopback httptest.Server.
+type fixtureServer struct {
+	*httptest.Server
+	*fixtureHandler
+}
+
+func newFixtureServer(t *testing.T, name string) *fixtureServer {
+	t.Helper()
+	handler := newFixtureHandler(t, name)
+	server := &fixtureServer{
+		Server:         httptest.NewServer(handler),
+		fixtureHandler: handler,
+	}
 	t.Cleanup(server.Close)
 	return server
 }
