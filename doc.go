@@ -19,9 +19,5 @@
 // (sdk/go/collector, sdk/go/factschema), the standard library, and this
 // module's own internal packages. It never imports go/internal from the core
 // module, another collector implementation, or any Postgres, graph, queue, or
-// lease handle. boundary_test.go enforces that, and the extraction policy in
-// eshu-hq/eshu#4047 depends on it.
-//
-// This repository holds no producer authority until its reviewed cutover
-// (eshu-hq/eshu#8863).
+// lease handle. boundary_test.go enforces that boundary.
 package collector

@@ -191,10 +191,9 @@ func TestCollectIncidentEvidenceChildTruncationAndDegradation(t *testing.T) {
 		}
 	})
 	// A retryable change-event failure retries once and then degrades to a
-	// warning for that incident instead of failing the whole claim
-	// (arbiter ruling on eshu-hq/eshu#8863: the fan-out must survive provider
-	// pressure). 429 warns rate_limited; other retryable statuses warn
-	// partial.
+	// warning for that incident instead of failing the whole claim, so the
+	// fan-out survives provider pressure. 429 warns rate_limited; other
+	// retryable statuses warn partial.
 	for _, test := range []struct {
 		name   string
 		status int

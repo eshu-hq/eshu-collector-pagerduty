@@ -12,7 +12,7 @@ import (
 // Health is the collector's debug summary, written once per claim as part of
 // the "collector health:" line on stderr. It is NOT an operator signal today:
 // the extension host keeps a process's stderr only as a byte count, and the
-// worker records no status row (eshu-hq/eshu#8908), so only the failure class
+// worker records no status row, so only the failure class
 // reaches the work item. The line helps a local run of the binary answer: is
 // it alive, is its evidence fresh, what is failing, and what is it costing.
 type Health struct {

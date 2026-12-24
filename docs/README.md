@@ -1,27 +1,20 @@
 # eshu-collector-pagerduty documentation
 
-Everything about the PagerDuty collector: the incident evidence it brings into Eshu, its settings, and how to operate it.
+Reference and operations documentation for the Eshu PagerDuty collector.
 
-New here? Start with [Getting started](getting-started/README.md), then come back for the details.
+New here? Start with the [README](../README.md) for the local quickstart and authentication overview, then use the guides and references below.
 
-## Start here
+## Architecture and operations
 
-- [Getting started](getting-started/README.md) — the shortest path to a first result.
-- [Concepts](concepts/README.md) — what this is, why it exists, and the lines it will not cross.
-- [Architecture](architecture/README.md) — how one unit of work flows through, and who owns what.
-
-## Guides
-
-- [Operating the PagerDuty collector](guides/operations.md) — seed, claim budgets for big accounts, result states, troubleshooting, known limits, build and release
-- [All guides](guides/README.md)
+- [Architecture](architecture/README.md) — claim execution flow, emitted fact kinds, redaction guarantees, and module boundaries.
+- [Operating the PagerDuty collector](guides/operations.md) — container seeding, token setup, claim budgets, result states, metrics, troubleshooting, known limits, and releases.
 
 ## Reference
 
-- [Configuration](reference/configuration.md) — every setting, field by field.
-- [Facts](reference/facts.md) — the fact kinds emitted, the reads behind them, and version pins.
+- [Configuration](reference/configuration.md) — activation keys, PagerDuty REST API token authentication, required read-only endpoints, and host producer grants.
+- [Facts](reference/facts.md) — all ten emitted fact kinds, backing PagerDuty endpoints, redaction rules, and `go.mod` SDK version pins.
 
-## Pictures, decisions, and joining in
+## Developing and testing
 
-- [Diagrams](diagrams/README.md) — every diagram in one place, each with a caption and a text version.
-- [Decisions](decisions/README.md) — architecture decision records (ADRs) and how to add one.
-- [Contributing](contributing/README.md) — local checks and the rules of the road.
+- [Contributing](../CONTRIBUTING.md) — local `make ci` checks, coverage floor, lint rules, and CI lane routing.
+- [Test data](../testdata/README.md) — synthetic API fixtures and parity golden suite.

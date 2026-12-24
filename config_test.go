@@ -163,8 +163,8 @@ func TestParseLookbackNonPositiveSelectsDefault(t *testing.T) {
 
 // TestParseConfigAcceptsLiveActivationEnvelope proves the host contract: the
 // activation config block arrives verbatim, including the shared host-level
-// limits stanza, with no grant material. This is the literal ops-qa
-// activation (eshu-hq/eshu#8863); rejecting it fails production closed.
+// limits stanza, with no grant material. This matches the live production
+// activation envelope; rejecting it fails closed.
 func TestParseConfigAcceptsLiveActivationEnvelope(t *testing.T) {
 	t.Parallel()
 
