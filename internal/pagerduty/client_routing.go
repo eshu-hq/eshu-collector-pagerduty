@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/httpx"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 func (c *Client) listActiveIncidents(
@@ -389,7 +389,7 @@ func (c *Client) listServiceDependencies(
 
 // isNotFoundError reports whether err is a PagerDuty 404 Not Found error.
 func isNotFoundError(err error) bool {
-	var pdErr httpx.HTTPError
+	var pdErr transport.HTTPError
 	return errors.As(err, &pdErr) && pdErr.StatusCode == http.StatusNotFound
 }
 

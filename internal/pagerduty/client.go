@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/httpx"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 // DefaultAPIBaseURL is the public PagerDuty REST API origin used when a target
@@ -27,6 +27,9 @@ const DefaultAPIBaseURL = "https://api.pagerduty.com"
 // PagerDuty REST API v2 defaults to incident_number:asc (oldest first), which
 // would drop the newest incidents first if pagination hits a page or record cap.
 const incidentSortByNewestFirst = "created_at:desc"
+
+// maxResponseBytes bounds one decoded PagerDuty response body (16 MiB).
+const maxResponseBytes int64 = 16 << 20
 
 // safePathID admits the identifier shapes PagerDuty issues (for example
 // "P1ABCDE"). Identifiers become URL path segments for per-incident and
@@ -43,7 +46,7 @@ type ClientConfig struct {
 	Token string
 	// Client performs requests; nil selects a bounded client that does not
 	// follow redirects.
-	Client httpx.HTTPDoer
+	Client transport.HTTPDoer
 	// Now provides the clock for fan-out deadline budget checks; nil selects
 	// time.Now.
 	Now func() time.Time
@@ -59,7 +62,7 @@ type ClientConfig struct {
 type Client struct {
 	baseURL   *url.URL
 	token     string
-	client    httpx.HTTPDoer
+	client    transport.HTTPDoer
 	nowFn     func() time.Time
 	onRequest func(operation string, statusCode int)
 	// limiter paces every PagerDuty call at the shared request rate. Nil
@@ -75,7 +78,7 @@ type Client struct {
 
 // NewClient validates configuration and returns a PagerDuty REST client.
 func NewClient(config ClientConfig) (*Client, error) {
-	baseURL, err := httpx.ParseBaseURL("pagerduty api", firstNonBlank(config.BaseURL, DefaultAPIBaseURL))
+	baseURL, err := transport.ParseBaseURL("pagerduty api", firstNonBlank(config.BaseURL, DefaultAPIBaseURL))
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +93,7 @@ func NewClient(config ClientConfig) (*Client, error) {
 	}
 	client := config.Client
 	if client == nil {
-		client = httpx.DefaultHTTPClient(0)
+		client = transport.NoRedirectHTTPClient(0)
 	}
 	return &Client{
 		baseURL:   baseURL,
@@ -369,7 +372,7 @@ func (c *Client) getJSON(ctx context.Context, path string, values url.Values, ou
 		return err
 	}
 	op := operationForPath(path)
-	err := httpx.DoJSON(ctx, httpx.JSONRequest{
+	err := transport.DoJSON(ctx, transport.JSONRequest{
 		Provider:  "pagerduty",
 		BaseURL:   c.baseURL,
 		Endpoint:  path,
@@ -377,6 +380,10 @@ func (c *Client) getJSON(ctx context.Context, path string, values url.Values, ou
 		Query:     values,
 		Out:       out,
 		Client:    c.client,
+		// The shared transport reads unbounded when MaxResponseBytes is zero,
+		// so the cap stays explicit: a body past it fails the request with
+		// transport.ErrResponseTooLarge, which classifies terminal.
+		MaxResponseBytes: maxResponseBytes,
 		Headers: func(req *http.Request) {
 			req.Header.Set("Authorization", "Token token="+c.token)
 		},
@@ -384,7 +391,7 @@ func (c *Client) getJSON(ctx context.Context, path string, values url.Values, ou
 	if c.onRequest != nil {
 		status := http.StatusOK
 		if err != nil {
-			var pdErr httpx.HTTPError
+			var pdErr transport.HTTPError
 			if errors.As(err, &pdErr) {
 				status = pdErr.StatusCode
 			} else {

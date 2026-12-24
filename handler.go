@@ -12,13 +12,16 @@ import (
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/httpx"
 	"github.com/eshu-hq/eshu-collector-pagerduty/internal/pagerduty"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
-var pagerDutyStatusPolicy = httpx.StatusPolicy{
-	AuthDeniedClass: httpx.FailureAuthDenied,
-	NotFoundClass:   httpx.FailureNotFound,
+var pagerDutyStatusPolicy = transport.StatusPolicy{
+	AuthDeniedClass: transport.FailureAuthDenied,
+	NotFoundClass:   transport.FailureNotFound,
+	// The client refuses redirects (transport.NoRedirectHTTPClient), so a 3xx
+	// is a misconfigured provider endpoint, not a transient fault.
+	TerminalRedirects: true,
 }
 
 // Handler turns one host Request into one SDK Result.
@@ -32,7 +35,7 @@ type Handler struct {
 	Now func() time.Time
 	// HTTPClient performs PagerDuty requests; nil selects a bounded client
 	// that does not follow redirects.
-	HTTPClient httpx.HTTPDoer
+	HTTPClient transport.HTTPDoer
 	// Metrics collects eshu_dp_pagerduty_collector_* telemetry across claims;
 	// nil creates a per-claim recorder so Summary.Metrics is always populated.
 	Metrics *Metrics
@@ -267,7 +270,7 @@ func (h Handler) providerFailure(
 	err error,
 	finish func(sdk.Result, Summary) (sdk.Result, Summary),
 ) (sdk.Result, Summary) {
-	failure := httpx.ClassifyProviderFailure("pagerduty", err, pagerDutyStatusPolicy, httpx.FailureRetryable)
+	failure := transport.ClassifyProviderFailure("pagerduty", err, pagerDutyStatusPolicy, transport.FailureRetryable)
 	class := failure.FailureClass()
 	terminal := failure.TerminalFailure()
 	switch {

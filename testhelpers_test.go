@@ -125,7 +125,7 @@ type recordedRequest struct {
 }
 
 // fixtureHandler replays testdata/source/<name>.json and records requests. It
-// implements both http.Handler and httpx.HTTPDoer so tests can exercise the
+// implements both http.Handler and transport.HTTPDoer so tests can exercise the
 // collector in memory via httptest.NewRecorder without binding a TCP listener.
 type fixtureHandler struct {
 	fixture  fixtureFile

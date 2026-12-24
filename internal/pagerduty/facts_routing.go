@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
 
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/stableid"
+	"github.com/eshu-hq/eshu-sdk/factschema/identity"
 )
 
 // NewIncidentAlertFact converts one credential-redacted PagerDuty alert into
@@ -28,7 +28,7 @@ func NewIncidentAlertFact(ctx EnvelopeContext, alert IncidentAlert) (sdk.Fact, e
 	if incidentID == "" {
 		return sdk.Fact{}, fmt.Errorf("pagerduty alert incident_id must not be blank")
 	}
-	stableKey := stableid.StableID(FactKindIncidentAlert, map[string]any{
+	stableKey := identity.StableID(FactKindIncidentAlert, map[string]any{
 		"provider":    ProviderPagerDuty,
 		"scope_id":    strings.TrimSpace(ctx.ScopeID),
 		"incident_id": incidentID,

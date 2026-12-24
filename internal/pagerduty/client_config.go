@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/httpx"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 const defaultConfigResourceLimit = 100
@@ -164,7 +164,7 @@ func (c *Client) listServices(ctx context.Context, limit int, bounds paginationB
 
 func (c *Client) getService(ctx context.Context, serviceID string) (serviceJSON, error) {
 	if !safePathID.MatchString(serviceID) {
-		return serviceJSON{}, httpx.HTTPError{
+		return serviceJSON{}, transport.HTTPError{
 			Provider:   "pagerduty",
 			StatusCode: http.StatusBadRequest,
 			Message:    "unsafe service identifier",
@@ -219,7 +219,7 @@ func boundedConfigResourceLimit(limit int) int {
 // resource read to a bounded coverage warning. Other failures return false so
 // the caller fails the claim.
 func configWarningFromError(resourceClass string, resourceID string, err error) (ConfigWarning, bool) {
-	var pdErr httpx.HTTPError
+	var pdErr transport.HTTPError
 	if !errors.As(err, &pdErr) {
 		return ConfigWarning{}, false
 	}
@@ -245,7 +245,7 @@ func configWarningFromError(resourceClass string, resourceID string, err error) 
 // retryableConfigError reports whether err should fail the claim as retryable
 // instead of degrading to a coverage warning.
 func retryableConfigError(err error) bool {
-	var pdErr httpx.HTTPError
+	var pdErr transport.HTTPError
 	if !errors.As(err, &pdErr) {
 		return true
 	}

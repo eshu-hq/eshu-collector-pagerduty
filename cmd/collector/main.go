@@ -21,15 +21,18 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/collector/health"
+	sdkseed "github.com/eshu-hq/eshu-sdk/collector/seed"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
+
 	collector "github.com/eshu-hq/eshu-collector-pagerduty"
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/httpx"
 )
 
 // deps are the process inputs the command reads, injectable for tests.
 type deps struct {
 	getenv     func(string) string
 	now        func() time.Time
-	httpClient httpx.HTTPDoer
+	httpClient transport.HTTPDoer
 	executable func() (string, error)
 }
 
@@ -62,7 +65,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 }
 
 func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d deps) int {
-	monitor := collector.NewMonitor()
+	monitor := health.NewMonitor(collector.DefaultResourceUse())
 	request, err := collector.DecodeRequest(stdin)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "collector: %v\n", err)
@@ -102,11 +105,32 @@ func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d dep
 // logSummary writes one bounded health line to standard error. The summary
 // carries counts and bounded identifiers only: never a token, URL, or provider
 // body.
-func logSummary(stderr io.Writer, monitor *collector.Monitor, summary collector.Summary) {
-	health, resource := monitor.Snapshot()
-	line, err := json.Marshal(map[string]any{"health": health, "resource": resource, "claim": summary})
+func logSummary(stderr io.Writer, monitor *health.Monitor[collector.ResourceUse], summary collector.Summary) {
+	snapshot, resource := monitor.Snapshot()
+	line, err := json.Marshal(map[string]any{"health": snapshot, "resource": resource, "claim": summary})
 	if err != nil {
 		return
 	}
 	_, _ = fmt.Fprintf(stderr, "collector health: %s\n", line)
+}
+
+// runSeed implements the `seed` subcommand used by the component-extension
+// host init container: it stages this binary and the embedded component
+// manifest into the --dest directory through the shared SDK seed command,
+// stamping --image-ref (or COLLECTOR_IMAGE_REF) into the manifest. It returns
+// 2 for a usage or image-reference mistake and 1 for any other failure.
+func runSeed(args []string, stdout, stderr io.Writer, d deps) int {
+	exe, err := d.executable()
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "collector: locate executable: %v\n", err)
+		return 1
+	}
+	if err := sdkseed.Run(args, stdout, d.getenv, exe, collector.ManifestYAML()); err != nil {
+		_, _ = fmt.Fprintf(stderr, "collector: %v\n", err)
+		if errors.Is(err, sdkseed.ErrUsage) || errors.Is(err, sdkseed.ErrInvalidImageRef) {
+			return 2
+		}
+		return 1
+	}
+	return 0
 }

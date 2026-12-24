@@ -4,59 +4,100 @@
 package collector
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-sdk/collector/health"
 )
 
-func TestMonitorTracksSuccessFailureAndBoundedRetry(t *testing.T) {
+// TestSDKMonitorTracksSuccessFailureAndBoundedRetry pins the shared SDK
+// monitor to the behavior this collector's copied health.go had: failures
+// accumulate and a success clears them, and the retry queue holds eight
+// attempts before the ninth reports an error so the caller fails terminal.
+func TestSDKMonitorTracksSuccessFailureAndBoundedRetry(t *testing.T) {
 	t.Parallel()
 
-	monitor := NewMonitor()
-	health, resource := monitor.Snapshot()
-	if !health.Alive || resource.MaxResultBytes != DefaultMaxResultBytes {
-		t.Fatalf("initial snapshot = %+v / %+v", health, resource)
+	monitor := health.NewMonitor(DefaultResourceUse())
+	snapshot, resource := monitor.Snapshot()
+	if !snapshot.Alive || resource.MaxResultBytes != DefaultMaxResultBytes {
+		t.Fatalf("initial snapshot = %+v / %+v", snapshot, resource)
 	}
 	monitor.ObserveFailure("auth_denied")
 	monitor.ObserveFailure("auth_denied")
-	health, _ = monitor.Snapshot()
-	if health.ConsecutiveFailures != 2 || health.LastError != "auth_denied" {
-		t.Fatalf("after failures = %+v", health)
+	snapshot, _ = monitor.Snapshot()
+	if snapshot.ConsecutiveFailures != 2 || snapshot.LastError != "auth_denied" {
+		t.Fatalf("after failures = %+v", snapshot)
 	}
 	at := time.Date(2026, 10, 20, 12, 0, 0, 0, time.FixedZone("x", 3600))
 	monitor.ObserveSuccess("hint-1", at)
-	health, _ = monitor.Snapshot()
-	if health.ConsecutiveFailures != 0 || health.LastError != "" || health.LastDigest != "hint-1" || !health.LastSuccessAt.Equal(at) {
-		t.Fatalf("after success = %+v", health)
+	snapshot, _ = monitor.Snapshot()
+	if snapshot.ConsecutiveFailures != 0 || snapshot.LastError != "" || snapshot.LastDigest != "hint-1" || !snapshot.LastSuccessAt.Equal(at) {
+		t.Fatalf("after success = %+v", snapshot)
 	}
-	for i := 0; i < 8; i++ {
-		if err := monitor.ObserveRetryNevertheless(); err != nil {
+	for i := range 8 {
+		if err := monitor.ObserveRetryAttempt(); err != nil {
 			t.Fatalf("retry %d error = %v", i, err)
 		}
 	}
-	if err := monitor.ObserveRetryNevertheless(); err == nil {
+	if err := monitor.ObserveRetryAttempt(); err == nil {
 		t.Fatal("the ninth queued retry must exceed the bound")
 	}
 }
 
-// TestMonitorSetResourceAndRetryQueueDecrement proves the active resource
-// bound is reported in the snapshot and that a success drains one queued
-// retry instead of only clearing the failure counters.
-func TestMonitorSetResourceAndRetryQueueDecrement(t *testing.T) {
+// TestSDKMonitorSetResourceReflectedInSnapshot proves SetResource replaces the
+// reported bound: the stderr health line carries the active mode's bound, not
+// just the default.
+func TestSDKMonitorSetResourceReflectedInSnapshot(t *testing.T) {
 	t.Parallel()
 
-	monitor := NewMonitor()
+	monitor := health.NewMonitor(DefaultResourceUse())
 	monitor.SetResource(ResourceUse{MaxResultBytes: 1024})
-	if _, resource := monitor.Snapshot(); resource.MaxResultBytes != 1024 {
-		t.Fatalf("resource = %+v, want the bound SetResource recorded", resource)
+	_, resource := monitor.Snapshot()
+	if resource.MaxResultBytes != 1024 {
+		t.Errorf("resource after SetResource = %+v, want MaxResultBytes 1024", resource)
 	}
-	if err := monitor.ObserveRetryNevertheless(); err != nil {
-		t.Fatalf("ObserveRetryNevertheless() error = %v", err)
+}
+
+// TestSDKMonitorHealthLineBytes pins the stderr "collector health:" payload:
+// last_success_at is omitted while zero (omitzero) and present, in UTC, after
+// a success, with this collector's own resource tag.
+func TestSDKMonitorHealthLineBytes(t *testing.T) {
+	t.Parallel()
+
+	monitor := health.NewMonitor(DefaultResourceUse())
+	encode := func() string {
+		snapshot, resource := monitor.Snapshot()
+		line, err := json.Marshal(map[string]any{"health": snapshot, "resource": resource})
+		if err != nil {
+			t.Fatalf("json.Marshal() error = %v", err)
+		}
+		return string(line)
 	}
-	if err := monitor.ObserveRetryNevertheless(); err != nil {
-		t.Fatalf("ObserveRetryNevertheless() error = %v", err)
+	const initial = `{"health":{"alive":true,"consecutive_failures":0,"retry_queue_depth":0,"max_retry_queue_depth":0},"resource":{"max_result_bytes":3500000}}`
+	if got := encode(); got != initial {
+		t.Fatalf("initial health line =\n%s\nwant\n%s", got, initial)
+	}
+	monitor.ObserveSuccess("hint-1", time.Date(2026, 10, 20, 12, 0, 0, 0, time.FixedZone("x", 3600)))
+	const afterSuccess = `{"health":{"alive":true,"last_success_at":"2026-10-20T11:00:00Z","last_digest":"hint-1","consecutive_failures":0,"retry_queue_depth":0,"max_retry_queue_depth":0},"resource":{"max_result_bytes":3500000}}`
+	if got := encode(); got != afterSuccess {
+		t.Fatalf("health line after success =\n%s\nwant\n%s", got, afterSuccess)
+	}
+}
+
+// TestSDKMonitorSuccessDrainsOneQueuedRetry proves a success drains one queued
+// retry instead of only clearing the failure counters.
+func TestSDKMonitorSuccessDrainsOneQueuedRetry(t *testing.T) {
+	t.Parallel()
+
+	monitor := health.NewMonitor(DefaultResourceUse())
+	for range 2 {
+		if err := monitor.ObserveRetryAttempt(); err != nil {
+			t.Fatalf("ObserveRetryAttempt() error = %v", err)
+		}
 	}
 	monitor.ObserveSuccess("hint-2", time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC))
-	if health, _ := monitor.Snapshot(); health.RetryQueueDepth != 1 {
-		t.Fatalf("retry queue depth = %d, want one entry drained by the success", health.RetryQueueDepth)
+	if snapshot, _ := monitor.Snapshot(); snapshot.RetryQueueDepth != 1 {
+		t.Fatalf("retry queue depth = %d, want one entry drained by the success", snapshot.RetryQueueDepth)
 	}
 }
