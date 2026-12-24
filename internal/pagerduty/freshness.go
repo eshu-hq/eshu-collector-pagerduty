@@ -9,7 +9,7 @@ import (
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/stableid"
+	"github.com/eshu-hq/eshu-sdk/factschema/identity"
 )
 
 // FreshnessHint returns the stable content digest for one PagerDuty
@@ -36,5 +36,5 @@ func FreshnessHint(facts []sdk.Fact) string {
 		encoded = append(encoded, string(raw))
 	}
 	sort.Strings(encoded)
-	return stableid.StableID("pagerduty.collection.freshness", map[string]any{"envelopes": encoded})
+	return identity.StableID("pagerduty.collection.freshness", map[string]any{"envelopes": encoded})
 }

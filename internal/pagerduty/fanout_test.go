@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/httpx"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 // fanoutStub serves paginated incident lists plus per-incident children with
@@ -318,7 +318,7 @@ func TestRequestLimiterTakeHonorsCancellation(t *testing.T) {
 func TestChildRetryWaitCapsPathologicalGuidance(t *testing.T) {
 	t.Parallel()
 
-	err := httpx.HTTPError{Provider: "pagerduty", StatusCode: http.StatusTooManyRequests, RetryAfter: time.Hour}
+	err := transport.HTTPError{Provider: "pagerduty", StatusCode: http.StatusTooManyRequests, RetryAfter: time.Hour}
 	wait, ok := childRetryWait(context.Background(), err)
 	if !ok {
 		t.Fatal("childRetryWait() ok = false, want a capped wait")

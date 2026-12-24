@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
 
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/stableid"
+	"github.com/eshu-hq/eshu-sdk/factschema/identity"
 )
 
 const (
@@ -129,7 +129,7 @@ func NewLifecycleEventFact(ctx EnvelopeContext, event LifecycleEvent) (sdk.Fact,
 	if strings.TrimSpace(event.IncidentID) == "" {
 		return sdk.Fact{}, fmt.Errorf("pagerduty lifecycle event incident_id must not be blank")
 	}
-	stableKey := stableid.StableID(FactKindLifecycleEvent, map[string]any{
+	stableKey := identity.StableID(FactKindLifecycleEvent, map[string]any{
 		"provider":    ProviderPagerDuty,
 		"scope_id":    ctx.ScopeID,
 		"incident_id": strings.TrimSpace(event.IncidentID),
@@ -261,7 +261,7 @@ func newFact(
 }
 
 func providerStableKey(kind string, scopeID string, providerID string) string {
-	return stableid.StableID(kind, map[string]any{
+	return identity.StableID(kind, map[string]any{
 		"provider":    ProviderPagerDuty,
 		"scope_id":    strings.TrimSpace(scopeID),
 		"provider_id": strings.TrimSpace(providerID),

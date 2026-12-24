@@ -14,7 +14,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
 
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/stableid"
+	"github.com/eshu-hq/eshu-sdk/factschema/identity"
 )
 
 // redactionReasonCredential is the redaction reason recorded for a provider
@@ -223,7 +223,7 @@ func NewCoverageWarningFact(ctx EnvelopeContext, warning ConfigWarning) (sdk.Fac
 	}); err != nil {
 		return sdk.Fact{}, err
 	}
-	stableKey := stableid.StableID(FactKindCoverageWarning, map[string]any{
+	stableKey := identity.StableID(FactKindCoverageWarning, map[string]any{
 		"provider":       ProviderPagerDuty,
 		"scope_id":       ctx.ScopeID,
 		"resource_class": resourceClass,

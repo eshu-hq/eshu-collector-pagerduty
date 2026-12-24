@@ -76,7 +76,6 @@ Metrics: the collector records bounded counters and gauges under `eshu_dp_pagerd
 ## Known limits
 
 1. `allow_empty_successor` fails closed until the collector SDK carries `Generation.TrustedDeletion`. Without it, the ingestion store refuses to replace a content-bearing generation with an empty or sharply smaller one.
-2. `internal/stableid` and `internal/httpx` are local copies of helpers until equivalent helpers are published in `eshu-sdk`.
 
 ## Build, test, and release
 

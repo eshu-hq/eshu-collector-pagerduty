@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-collector-pagerduty/internal/httpx"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 // route answers one path (any query) with a status and JSON body.
@@ -255,7 +255,7 @@ func TestCollectIncidentEvidenceChildTruncationAndDegradation(t *testing.T) {
 				"/incidents/PB/related_change_events": {body: `{"more":false,"change_events":[]}`},
 			})
 			_, err := newTestClient(t, api).CollectIncidentEvidence(context.Background(), TargetConfig{}, testWindow)
-			var pdErr httpx.HTTPError
+			var pdErr transport.HTTPError
 			if !errors.As(err, &pdErr) || pdErr.StatusCode != status {
 				t.Fatalf("CollectIncidentEvidence() error = %v, want HTTPError %d", err, status)
 			}
