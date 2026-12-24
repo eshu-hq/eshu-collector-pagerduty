@@ -58,4 +58,4 @@ If a fact kind ever changes, the manifest and [docs/architecture/README.md](docs
 
 ## Contributing, security, license
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md). License: MIT, see [LICENSE](LICENSE). You'll find no `SECURITY.md` in this repo.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). License: MIT, see [LICENSE](LICENSE). Report security problems privately through [GitHub Private Vulnerability Reporting](https://github.com/eshu-hq/eshu/security/advisories/new); see the [organization security policy](https://github.com/eshu-hq/.github/blob/main/SECURITY.md). Do not open a public issue for a vulnerability.
