@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-sdk/collector/redact"
 )
 
 // TestObservedServiceFactRichPayload proves a fully populated service emits
@@ -231,5 +233,24 @@ func TestNormalizeConfigIntegrationNeverRetainsOpaqueKeyWithOmittedSummary(t *te
 	}
 	if allJSON := toJSON(t, facts); strings.Contains(allJSON, opaqueKey) {
 		t.Fatalf("BuildFacts() leaked opaque key: %s", allJSON)
+	}
+}
+
+// TestConfigFingerprintMatchesSDKRedactFingerprint proves the local sha256:
+// fingerprint helper is behavior-identical to the published SDK's
+// redact.Fingerprint, so fact name_fingerprint values stay stable when the
+// helper delegates to the SDK.
+func TestConfigFingerprintMatchesSDKRedactFingerprint(t *testing.T) {
+	t.Parallel()
+
+	for _, value := range []string{
+		"Night-shift escalations",
+		"  padded summary  ",
+		"",
+		"   ",
+	} {
+		if got, want := configFingerprint(value), redact.Fingerprint(value); got != want {
+			t.Errorf("configFingerprint(%q) = %q, want SDK redact.Fingerprint %q", value, got, want)
+		}
 	}
 }

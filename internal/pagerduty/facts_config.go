@@ -4,13 +4,12 @@
 package pagerduty
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"strings"
 	"time"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/redact"
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
 
@@ -296,7 +295,9 @@ func setRedactionState(payload map[string]any) {
 	payload["redaction_state"] = "none"
 }
 
+// configFingerprint delegates to the published SDK's redact.Fingerprint:
+// the trimmed "sha256:<hex>" digest over the value, or "" when blank. Every
+// caller guards blank input, so the delegation is behavior-identical.
 func configFingerprint(value string) string {
-	sum := sha256.Sum256([]byte(strings.TrimSpace(value)))
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return redact.Fingerprint(value)
 }

@@ -16,7 +16,8 @@
 // the Result, and owns claims, leases, and commits.
 //
 // Boundary: this package imports only the published SDK modules
-// (sdk/go/collector, sdk/go/factschema), the standard library, and this
+// (github.com/eshu-hq/eshu-sdk/collector,
+// github.com/eshu-hq/eshu-sdk/factschema), the standard library, and this
 // module's own internal packages. It never imports go/internal from the core
 // module, another collector implementation, or any Postgres, graph, queue, or
 // lease handle. boundary_test.go enforces that boundary.

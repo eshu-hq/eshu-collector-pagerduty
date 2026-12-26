@@ -290,7 +290,7 @@ func TestDependabotConfigSelectsWorkflowLanes(t *testing.T) {
 // formatter gofumpt) with `default: none`, so a vendor default can never
 // silently add a linter the org has not signed off on. `gosimple` stays out
 // of enable on purpose: golangci-lint v2 folded its checks into staticcheck
-// and v2.12.2 rejects the name as unknown; the config must record that
+// and v2.13.0 rejects the name as unknown; the config must record that
 // rationale so a future sweep of the epic text does not re-add it.
 func TestOrgLintSetMatchesContract(t *testing.T) {
 	t.Parallel()
@@ -325,6 +325,6 @@ func TestOrgLintSetMatchesContract(t *testing.T) {
 		t.Errorf("formatters.enable = %v, want it to contain gofumpt", config.Formatters.Enable)
 	}
 	if !strings.Contains(string(raw), "gosimple") {
-		t.Errorf(".golangci.yml records no gosimple rationale: a future sweep of the epic text would re-add a linter v2.12.2 rejects as unknown")
+		t.Errorf(".golangci.yml records no gosimple rationale: a future sweep of the epic text would re-add a linter v2.13.0 rejects as unknown")
 	}
 }

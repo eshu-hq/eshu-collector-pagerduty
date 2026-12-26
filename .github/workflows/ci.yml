@@ -67,7 +67,7 @@
 #   eshu-hq/.github v2                   4d01ab90baf5dd77c21cc1ee6bdf701332613449
 # Go tools (passed as reusable inputs so the move neither downgrades nor
 # silently upgrades a scanner; Dependabot cannot see them, bump deliberately):
-#   golangci-lint v2.12.2, govulncheck v1.9.0, gosec v2.30.0 (the reusable
+#   golangci-lint v2.13.0, govulncheck v1.9.0, gosec v2.30.0 (the reusable
 #   defaults to v2.27.1), actionlint 1.7.12 (tarball sha256 8aca8db9...
 #   verified against the linux_amd64 release asset).
 #
@@ -239,7 +239,7 @@ jobs:
       module: pagerduty
       go-version-file: go.mod
       coverage-floor: 90.8
-      golangci-lint-version: v2.12.2
+      golangci-lint-version: v2.13.0
       govulncheck-version: v1.9.0
       gosec-version: v2.30.0
       actionlint-version: 1.7.12
