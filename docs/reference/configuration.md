@@ -59,10 +59,10 @@ Provision the token with read-only access to the endpoints your activation uses:
   - `GET /schedules` and `GET /oncalls`
   - `GET /service_dependencies/technical_services/{id}` and `GET /service_dependencies/business_services/{id}`
 
-HTTP `401`/`403` on the top-level `/incidents` list fails the claim terminal with `auth_denied`. On optional configuration, routing, or per-incident child reads, `401`/`403` degrades to a `permission_hidden` coverage warning (`partial` result), and `404` on plan-gated optional endpoints degrades cleanly so accounts without Business Services or Service Dependencies still complete.
+HTTP `401`/`403` on `/incidents`, `/incidents/{id}/log_entries`, or `/services` (when `config_validation_enabled: true` without `allowed_service_ids`) fails the claim terminal with `auth_denied`. On other optional configuration, routing, standalone change-event, or per-incident child reads (`/incidents/{id}/alerts`, `/incidents/{id}/related_change_events`), `401`/`403` degrades to a `permission_hidden` coverage warning (`partial` result), and `404` on plan-gated optional endpoints degrades cleanly so accounts without Business Services or Service Dependencies still complete.
 
 ## Grants before activation
 
-All ten emitted fact kinds belong to Eshu core, so the host requires a live producer grant per kind before activation. [grant.example.json](../../grant.example.json) lists all ten with `scope: "pagerduty"`, `version: "0.1.4"`, and `schema_versions: ["1.0.0"]`. Note that a grant's `scope` is the collector kind (`pagerduty`), not your account `scope_id`.
+All ten emitted fact kinds belong to Eshu core, so the host requires a live producer grant per kind before activation. [grant.example.json](../../grant.example.json) lists all ten with `scope: "pagerduty"`, `version: "0.2.0"`, and `schema_versions: ["1.0.0"]`. Note that a grant's `scope` is the collector kind (`pagerduty`), not your account `scope_id`.
 
 Installs use allowlist trust today. Releases use keyless `cosign sign` without Eshu trust annotations, so strict trust mode (which checks those annotations) is not supported yet.
