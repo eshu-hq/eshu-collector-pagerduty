@@ -5,7 +5,7 @@
 # The coverage floor is a percentage of statements and may only rise as
 # tests land. The finish line is 90%.
 
-GOLANGCI_VERSION ?= 2.12.2
+GOLANGCI_VERSION ?= 2.13.0
 ACTIONLINT_VERSION ?= 1.7.12
 COVERAGE_FLOOR ?= 90.8
 

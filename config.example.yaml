@@ -46,5 +46,5 @@ config:
   config_resource_limit: 100
   # Fail terminal with result_too_large above this many encoded bytes.
   max_result_bytes: 3500000
-  # allow_empty_successor is unsupported until the collector SDK carries
-  # Generation.TrustedDeletion; setting it true fails closed.
+  # allow_empty_successor is not yet wired to Generation.TrustedDeletion;
+  # setting it true fails closed with unsupported_option.

@@ -1,4 +1,4 @@
-# Org lint set for eshu-hq collector repos, pinned to golangci-lint v2.12.2
+# Org lint set for eshu-hq collector repos, pinned to golangci-lint v2.13.0
 # (the version Eshu uses and this repo's CI installs). Linters are
 # explicitly opted in so the set is grep-able from this file;
 # `default: none` keeps a vendor default from silently adding a linter
@@ -15,7 +15,7 @@ linters:
     - unused
     - errcheck
   # `gosimple` is intentionally absent from enable: golangci-lint v2 folded
-  # its checks into `staticcheck`, and v2.12.2 rejects `gosimple` as an
+  # its checks into `staticcheck`, and v2.13.0 rejects `gosimple` as an
   # unknown linter. The staticcheck entry above is that coverage (epic #9).
 
 formatters:

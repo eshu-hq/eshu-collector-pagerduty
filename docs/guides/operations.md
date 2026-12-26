@@ -75,7 +75,7 @@ Metrics: the collector records bounded counters and gauges under `eshu_dp_pagerd
 
 ## Known limits
 
-1. `allow_empty_successor` fails closed until the collector SDK carries `Generation.TrustedDeletion`. Without it, the ingestion store refuses to replace a content-bearing generation with an empty or sharply smaller one.
+1. `allow_empty_successor` is not yet wired to `Generation.TrustedDeletion` and fails closed with `unsupported_option`. Without a trusted-deletion attestation, the ingestion store refuses to replace a content-bearing generation with an empty or sharply smaller one.
 
 ## Build, test, and release
 
@@ -107,8 +107,8 @@ Exact pins from [go.mod](../../go.mod), with no `replace` directives:
 
 | Module | Pin |
 | --- | --- |
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.2.0` |
-| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.1.0` |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.3.0` |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.2.0` |
 | `gopkg.in/yaml.v3` | `v3.0.1` |
 
 Go version in `go.mod`: `1.26.12`.
