@@ -141,12 +141,12 @@ func ParseConfig(raw map[string]any, getenv func(string) string) (Config, error)
 		return Config{}, configError{FailureClassConfigInvalid, "config has an unknown key or a value of the wrong type"}
 	}
 	if decoded.AllowEmptySuccessor {
-		// The published collector SDK v0.2.0 has no Generation.TrustedDeletion
-		// field, so the attestation cannot reach the host. Failing closed is
-		// safer than dropping the attestation silently.
+		// allow_empty_successor is not yet wired to collector.Generation.TrustedDeletion,
+		// so the attestation cannot reach the host. Failing closed is safer than
+		// dropping the attestation silently.
 		return Config{}, configError{
 			FailureClassUnsupportedOption,
-			"allow_empty_successor is unsupported until the collector SDK carries Generation.TrustedDeletion",
+			"allow_empty_successor is not yet wired to Generation.TrustedDeletion",
 		}
 	}
 	return decoded.validate(getenv)

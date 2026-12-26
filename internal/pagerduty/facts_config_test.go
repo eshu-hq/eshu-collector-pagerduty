@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu-sdk/collector/redact"
 )
 
 // TestObservedServiceFactRichPayload proves a fully populated service emits
@@ -236,21 +234,34 @@ func TestNormalizeConfigIntegrationNeverRetainsOpaqueKeyWithOmittedSummary(t *te
 	}
 }
 
-// TestConfigFingerprintMatchesSDKRedactFingerprint proves the local sha256:
-// fingerprint helper is behavior-identical to the published SDK's
-// redact.Fingerprint, so fact name_fingerprint values stay stable when the
-// helper delegates to the SDK.
-func TestConfigFingerprintMatchesSDKRedactFingerprint(t *testing.T) {
+// TestConfigFingerprintPinsConcreteDigests proves the delegated sha256:
+// fingerprint helper preserves exact trimmed digest output and empty-input
+// behavior so fact name_fingerprint values cannot silently drift.
+func TestConfigFingerprintPinsConcreteDigests(t *testing.T) {
 	t.Parallel()
 
-	for _, value := range []string{
-		"Night-shift escalations",
-		"  padded summary  ",
-		"",
-		"   ",
-	} {
-		if got, want := configFingerprint(value), redact.Fingerprint(value); got != want {
-			t.Errorf("configFingerprint(%q) = %q, want SDK redact.Fingerprint %q", value, got, want)
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{
+			in:   "Night-shift escalations",
+			want: "sha256:23bf753410b15dcba18f3fc50ce9e6514a082ae9cdea2a3c1b411742c99d5a22",
+		},
+		{
+			in:   "  padded summary  ",
+			want: "sha256:378fef2194ae0622a6f2b08943925523bd412b00c07bcc61fb2e1c1ede002158",
+		},
+		{
+			in:   "padded summary",
+			want: "sha256:378fef2194ae0622a6f2b08943925523bd412b00c07bcc61fb2e1c1ede002158",
+		},
+		{in: "", want: ""},
+		{in: "   ", want: ""},
+	}
+	for _, tc := range cases {
+		if got := configFingerprint(tc.in); got != tc.want {
+			t.Errorf("configFingerprint(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }

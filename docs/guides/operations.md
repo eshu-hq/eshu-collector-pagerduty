@@ -75,7 +75,7 @@ Metrics: the collector records bounded counters and gauges under `eshu_dp_pagerd
 
 ## Known limits
 
-1. `allow_empty_successor` fails closed until the collector SDK carries `Generation.TrustedDeletion`. Without it, the ingestion store refuses to replace a content-bearing generation with an empty or sharply smaller one.
+1. `allow_empty_successor` is not yet wired to `Generation.TrustedDeletion` and fails closed with `unsupported_option`. Without a trusted-deletion attestation, the ingestion store refuses to replace a content-bearing generation with an empty or sharply smaller one.
 
 ## Build, test, and release
 

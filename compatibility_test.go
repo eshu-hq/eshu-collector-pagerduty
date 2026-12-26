@@ -12,10 +12,10 @@ import (
 )
 
 // supportedCoreRange is the manifest compatibleCore this scaffold pins,
-// matching the sdk-compatibility row for SDK v0.2.0.
+// matching the sdk-compatibility row for SDK v0.3.0.
 const supportedCoreRange = ">=0.0.5 <0.2.0"
 
-// TestCompatibilityMatrixSupportedPair proves the pinned SDK v0.2.0 protocol
+// TestCompatibilityMatrixSupportedPair proves the pinned SDK v0.3.0 protocol
 // and manifest range pass conformance together.
 func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 	t.Parallel()
