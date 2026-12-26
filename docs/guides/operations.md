@@ -41,7 +41,7 @@ Seed writes `DIR/collector` (byte copy, mode `0755`) and `DIR/manifest.yaml` (mo
 
 `--image-ref` (or `COLLECTOR_IMAGE_REF` when the flag is omitted) stamps the deployed digest into the seeded manifest. The value must be `repository@sha256:<64 hex digits>` (one trailing newline is trimmed). Invalid values exit non-zero, write nothing, and are never echoed back. Omitting it leaves the all-zero placeholder digest from `manifest.yaml` unchanged.
 
-Identity: `dev.eshu.collector.pagerduty`, version `0.1.4`, collector kind `pagerduty`, platform `linux/amd64`, compatible core `>=0.0.5 <0.2.0`.
+Identity: `dev.eshu.collector.pagerduty`, version `0.2.0`, collector kind `pagerduty`, platform `linux/amd64`, compatible core `>=0.0.5 <0.2.0`.
 
 ## Claim budgets and big accounts
 

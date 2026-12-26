@@ -1,6 +1,8 @@
 # eshu-collector-pagerduty
 
-When something breaks at 2 a.m., PagerDuty remembers what happened. This read-only collector brings that operational state into Eshu as facts: recent and active open incidents, lifecycle transitions, credential-redacted alerts, nearby change events, and (when enabled) live service, integration, escalation policy, schedule/on-call, and dependency topology. Eshu can then place incident context right next to the code and deploys it already tracks.
+In Eshu's context graph, this read-only collector supplies the incident-response layer of the software supply chain by connecting PagerDuty services, escalation policies, and incidents to the repositories, deployments, and cloud resources Eshu already tracks.
+
+It reads operational state from PagerDuty's REST API v2 and emits structured facts for recent and active open incidents, lifecycle transitions, credential-redacted alerts, nearby change events, and (when enabled) live service, integration, escalation policy, schedule/on-call, and dependency topology. See the [central Eshu documentation](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md) and the [PagerDuty Evidence Contract](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/pagerduty-evidence.md) for how Eshu correlates these facts across the graph.
 
 ```mermaid
 flowchart LR
@@ -36,21 +38,22 @@ go run ./cmd/collector --sdk-stdio < request.example.json > result.json
 
 In production, the extension host seeds the release binary (`/collector seed --dest DIR`) and invokes `collector --sdk-stdio` per claim. See [docs/guides/operations.md](docs/guides/operations.md) and [docs/reference/configuration.md](docs/reference/configuration.md) for seeding, sizing, and grants.
 
-## Authentication
+## Required permissions and least-privilege token scopes
 
-This collector reads its credential exclusively from the environment variable named by `config.token_env` (`ESHU_PAGERDUTY_API_TOKEN` in the examples) and sends it on every HTTPS `GET` request as:
+Provision a **read-only PagerDuty REST API v2 token** with **zero write, acknowledgement, resolution, or incident-trigger permissions**. Every outbound API call in this collector is an HTTPS `GET` request; it never issues `POST`, `PUT`, `PATCH`, or `DELETE`, and it refuses HTTP redirects.
+
+The collector reads its credential exclusively from the environment variable named by `config.token_env` (`ESHU_PAGERDUTY_API_TOKEN` in the examples) and sends it on every request as:
 
 ```text
 Authorization: Token token=<api-token>
 ```
 
-- **Supported tokens**: PagerDuty REST API v2 tokens — a **General Access Read-Only REST API key** (recommended for account-wide visibility) or a **read-only User Token** (scoped to that user's teams and services).
-- **Unsupported auth**: OAuth 2.0 `Bearer` tokens are not supported (`Authorization: Bearer ...` is not implemented). Plain `http://` base URLs are rejected unless the host is loopback (`localhost` or loopback IP).
-- **Minimum read-only access**:
-  - Always required: read access to Incidents, Incident Log Entries, Incident Alerts, and Change Events.
-  - Optional (only when `config_validation_enabled: true` or `allowed_service_ids` is set): read access to Services, Integrations, Vendors, Teams, Escalation Policies, Schedules, On-Calls, Business Services, and Service Dependencies.
+- **Supported least-privilege tokens**: a PagerDuty REST API v2 **General Access Read-Only REST API key** (recommended for account-wide read visibility) or a **read-only User Token** (scoped to that user's visible teams and services).
+- **Unsupported auth and transport**: OAuth 2.0 `Bearer` tokens are not supported (`Authorization: Bearer ...` is not implemented). Plain `http://` base URLs are rejected unless the host is loopback (`localhost` or loopback IP).
+- **Baseline read scopes (always queried)**: read access to Incidents (`GET /incidents`), Incident Log Entries (`GET /incidents/{id}/log_entries`), Incident Alerts (`GET /incidents/{id}/alerts`), Related Change Events (`GET /incidents/{id}/related_change_events`), and Change Events (`GET /change_events`). HTTP `401`/`403` on `/incidents` or `/incidents/{id}/log_entries` (and on `/services` when `config_validation_enabled: true` without `allowed_service_ids`) fails the claim terminal with `auth_denied`.
+- **Optional read scopes** (queried only when `config_validation_enabled: true` or `allowed_service_ids` is set): read access to Services, Integrations, Vendors, Teams, Escalation Policies, Schedules, On-Calls, Business Services, and Service Dependencies. HTTP `401`/`403` on per-service, routing, standalone change, or per-incident alert and related-change reads degrades to a `permission_hidden` coverage warning (`partial` result), and `404` on plan-gated endpoints degrades cleanly.
 
-See [docs/reference/configuration.md](docs/reference/configuration.md) for the full endpoint list and permission degradation rules.
+See [docs/reference/configuration.md](docs/reference/configuration.md) for the full read-only endpoint list and permission degradation rules.
 
 ## Docs
 
@@ -69,13 +72,13 @@ Keep [request.example.json](request.example.json), [config.example.yaml](config.
 - [eshu](https://github.com/eshu-hq/eshu): core and the extension host that runs this collector.
 - [eshu-sdk](https://github.com/eshu-hq/eshu-sdk): the collector and fact-schema modules pinned here.
 - [eshu-deploy](https://github.com/eshu-hq/eshu-deploy): deployment wiring for Eshu components.
-- [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md), [Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md), and the [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md).
+- [Central Eshu documentation](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md), [Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md), [PagerDuty Evidence Contract](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/pagerduty-evidence.md), [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md), and the [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md).
 
 ## Scope and manifest
 
 One activation covers one PagerDuty account, querying windowed incidents, active open incidents, standalone change events, and per-incident log entries, related change events, and credential-redacted alerts. Service, escalation policy, schedule/on-call, and dependency reads run when `config_validation_enabled` is true or `allowed_service_ids` is set.
 
-Manifest version is `0.1.4` for collector kind `pagerduty`. Exact SDK pins and the release flow live in [docs/guides/operations.md](docs/guides/operations.md) and [docs/reference/facts.md](docs/reference/facts.md). If a fact kind changes, update [manifest.yaml](manifest.yaml), [docs/architecture/README.md](docs/architecture/README.md), and [docs/reference/facts.md](docs/reference/facts.md) together.
+Manifest version is `0.2.0` for collector kind `pagerduty`. Exact SDK pins and the release flow live in [docs/guides/operations.md](docs/guides/operations.md) and [docs/reference/facts.md](docs/reference/facts.md). If a fact kind changes, update [manifest.yaml](manifest.yaml), [docs/architecture/README.md](docs/architecture/README.md), and [docs/reference/facts.md](docs/reference/facts.md) together.
 
 ## Developing
 
