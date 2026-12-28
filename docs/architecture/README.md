@@ -41,6 +41,19 @@ A request arrives on stdin and configuration is validated before any network tra
 
 Pagination stays bounded. Page counts and record counts have hard limits (`pagination_max_pages`, `pagination_max_records`), and hitting a limit while PagerDuty still reports `more: true` produces a `truncated` coverage warning rather than a silent cutoff.
 
+## Auth and permissions
+
+```mermaid
+flowchart LR
+    Env["token_env"] -->|"Authorization: Token token=..."| Col["internal/pagerduty"]
+    Col -->|"GET only (REST v2)"| PD["PagerDuty API"]
+    PD -->|"Read-Only API key"| Data["5 baseline + 9 optional GETs"]
+    PD -->|"401/403 on /incidents, /log_entries, or /services (no allowlist)"| Term["terminal auth_denied"]
+    PD -->|"401/403 on alerts, changes, or other optional reads"| Part["partial permission_hidden"]
+```
+
+Only `Authorization: Token token=<api-token>` is sent (no OAuth Bearer); non-loopback `http://` URLs are rejected before any HTTP call. See [Read-only endpoints and permission behavior](../reference/configuration.md#read-only-endpoints-and-permission-behavior) for the full endpoint-by-endpoint split.
+
 ## The ten kinds of fact
 
 This table mirrors `emittedFacts` in [manifest.yaml](../../manifest.yaml) and [docs/reference/facts.md](../reference/facts.md). Each kind carries schema `1.0.0` and confidence `reported`.

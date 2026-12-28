@@ -13,14 +13,14 @@ workflow-syntax break fails before push.
 
 Need a single lane? `make lint`, `make test`, or `make race` run on their own.
 
-`bash scripts/pagerduty-seed-matrix.sh` is a local seeded RED/GREEN matrix: it plants a defect per lane (vet, lint, format, race, tidy, the 500-line cap, the coverage floor), asserts the lane turns red naming the seed, removes it, and asserts green again. It is not a CI gate.
+`bash scripts/pagerduty-seed-matrix.sh` is a local seeded validation matrix: it plants a defect per lane (vet, lint, format, race, tidy, the 500-line cap, the coverage floor), asserts the lane turns red naming the seed, removes it, and asserts green again. It is not a CI gate.
 
 ## Coverage floor
 
 The `race` lane uploads a coverprofile artifact, posts per-package totals to
 the job summary, and fails below `COVERAGE_FLOOR` (percent of statements,
 same default in the `Makefile`). Three numbers matter: the measured total
-is 90.9–91.1% (1210–1213/1331 statements, epic #9, 2026-10-28, across one
+is 90.9–91.1% (1210–1213/1331 statements, 2026-10-28, across one
 plain and three `-race` runs; the band is a context-cancellation branch in
 `fetchIncidentChildren` that only wins its race under `-race` slowdown,
 plus the usual amd64-vs-arm64 platform noise); the floor holds
@@ -28,8 +28,8 @@ at 90.8% as a stability margin, so that noise never goes red — the same
 margin rule that kept the earlier 87.1% floor green when CI read 87.2%
 against a 87.3% laptop measurement. The floor may only rise as tests land — never lower it,
 exclude packages silently, or delete assertions to move it. Generated code
-may be excluded only by an explicit, reviewed list. The 90% finish line from
-#9 is met: the floor (90.8%) stands above it.
+may be excluded only by an explicit, reviewed list. The floor (90.8%)
+stands above the 90% target.
 
 ## Lint and size rules
 
