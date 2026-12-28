@@ -48,11 +48,11 @@ flowchart LR
     Env["token_env"] -->|"Authorization: Token token=..."| Col["internal/pagerduty"]
     Col -->|"GET only (REST v2)"| PD["PagerDuty API"]
     PD -->|"Read-Only API key"| Data["5 baseline + 9 optional GETs"]
-    PD -->|"401/403 baseline"| Term["terminal auth_denied"]
-    PD -->|"403 optional"| Part["partial permission_hidden"]
+    PD -->|"401/403 on /incidents, /log_entries, or /services (no allowlist)"| Term["terminal auth_denied"]
+    PD -->|"401/403 on alerts, changes, or other optional reads"| Part["partial permission_hidden"]
 ```
 
-Only `Authorization: Token token=<api-token>` is sent (no OAuth Bearer); non-loopback `http://` URLs are rejected before any HTTP call.
+Only `Authorization: Token token=<api-token>` is sent (no OAuth Bearer); non-loopback `http://` URLs are rejected before any HTTP call. See [Read-only endpoints and permission behavior](../reference/configuration.md#read-only-endpoints-and-permission-behavior) for the full endpoint-by-endpoint split.
 
 ## The ten kinds of fact
 
