@@ -27,7 +27,7 @@ Run one sanitized claim locally against the committed [request.example.json](req
 go run ./cmd/collector --sdk-stdio < request.example.json
 ```
 
-Without `ESHU_PAGERDUTY_API_TOKEN` exported, the collector validates the request and config locally without making any network call, prints one `collector health:` line on stderr, and writes a `terminal` SDK `Result` (`failure_class: "credential_missing"`) on stdout with exit code `0`.
+Without `ESHU_PAGERDUTY_API_TOKEN` exported, the collector validates the request and config locally without making any network call, prints canonical JSON log lines (including `collector health`) on stderr, and writes a `terminal` SDK `Result` (`failure_class: "credential_missing"`) — carrying live metric deltas in `telemetry` — on stdout with exit code `0`. See [docs/reference/telemetry.md](docs/reference/telemetry.md).
 
 To query a real PagerDuty account, export a read-only REST API v2 token (and set `account_id` / `scope_id` in your copy of the request):
 
@@ -63,6 +63,7 @@ See [docs/reference/configuration.md](docs/reference/configuration.md) for the f
 | How do incidents become facts? | [docs/architecture/README.md](docs/architecture/README.md) |
 | What goes in the config file and token setup? | [docs/reference/configuration.md](docs/reference/configuration.md) |
 | Which fact kinds and SDK versions are pinned? | [docs/reference/facts.md](docs/reference/facts.md) |
+| Which metrics, spans, and logs are emitted? | [docs/reference/telemetry.md](docs/reference/telemetry.md) |
 | How do I run, release, or debug it? | [docs/guides/operations.md](docs/guides/operations.md) |
 
 Keep [request.example.json](request.example.json), [config.example.yaml](config.example.yaml), [grant.example.json](grant.example.json), [manifest.yaml](manifest.yaml), and [testdata/README.md](testdata/README.md) within reach.

@@ -54,17 +54,25 @@ type ClientConfig struct {
 	// with the bounded operation token and HTTP status code (0 on transport
 	// failure).
 	OnRequest func(operation string, statusCode int)
+	// StartRequest is an optional hook invoked immediately before each
+	// PagerDuty API call with the bounded operation token. It returns the
+	// context the call runs under (for example carrying a pagerduty.api
+	// span started here, so the span brackets the whole HTTP exchange) and
+	// an end function the client calls right after the call with the HTTP
+	// status code (0 on transport failure). A nil end function is ignored.
+	StartRequest func(ctx context.Context, operation string) (context.Context, func(statusCode int))
 }
 
 // Client reads PagerDuty incidents, log entries, related change events, alerts,
 // standalone change events, and optional live service/routing configuration
 // through the PagerDuty REST API.
 type Client struct {
-	baseURL   *url.URL
-	token     string
-	client    transport.HTTPDoer
-	nowFn     func() time.Time
-	onRequest func(operation string, statusCode int)
+	baseURL      *url.URL
+	token        string
+	client       transport.HTTPDoer
+	nowFn        func() time.Time
+	onRequest    func(operation string, statusCode int)
+	startRequest func(ctx context.Context, operation string) (context.Context, func(statusCode int))
 	// limiter paces every PagerDuty call at the shared request rate. Nil
 	// disables pacing (unit tests cover logic; TestRateLimiter* covers the
 	// bucket, and fanout tests opt out explicitly).
@@ -96,12 +104,13 @@ func NewClient(config ClientConfig) (*Client, error) {
 		client = transport.NoRedirectHTTPClient(0)
 	}
 	return &Client{
-		baseURL:   baseURL,
-		token:     token,
-		client:    client,
-		nowFn:     config.Now,
-		onRequest: config.OnRequest,
-		limiter:   newRequestLimiter(fanoutRequestsPerSecond, fanoutRateBurst),
+		baseURL:      baseURL,
+		token:        token,
+		client:       client,
+		nowFn:        config.Now,
+		onRequest:    config.OnRequest,
+		startRequest: config.StartRequest,
+		limiter:      newRequestLimiter(fanoutRequestsPerSecond, fanoutRateBurst),
 	}, nil
 }
 
@@ -372,7 +381,15 @@ func (c *Client) getJSON(ctx context.Context, path string, values url.Values, ou
 		return err
 	}
 	op := operationForPath(path)
-	err := transport.DoJSON(ctx, transport.JSONRequest{
+	// StartRequest brackets the HTTP exchange (a pagerduty.api span, when
+	// the caller traces), so hook durations cover the real request instead
+	// of a post-hoc zero-length interval.
+	reqCtx := ctx
+	var endRequest func(statusCode int)
+	if c.startRequest != nil {
+		reqCtx, endRequest = c.startRequest(ctx, op)
+	}
+	err := transport.DoJSON(reqCtx, transport.JSONRequest{
 		Provider:  "pagerduty",
 		BaseURL:   c.baseURL,
 		Endpoint:  path,
@@ -388,16 +405,19 @@ func (c *Client) getJSON(ctx context.Context, path string, values url.Values, ou
 			req.Header.Set("Authorization", "Token token="+c.token)
 		},
 	})
-	if c.onRequest != nil {
-		status := http.StatusOK
-		if err != nil {
-			var pdErr transport.HTTPError
-			if errors.As(err, &pdErr) {
-				status = pdErr.StatusCode
-			} else {
-				status = 0
-			}
+	status := http.StatusOK
+	if err != nil {
+		var pdErr transport.HTTPError
+		if errors.As(err, &pdErr) {
+			status = pdErr.StatusCode
+		} else {
+			status = 0
 		}
+	}
+	if endRequest != nil {
+		endRequest(status)
+	}
+	if c.onRequest != nil {
 		c.onRequest(op, status)
 	}
 	return err

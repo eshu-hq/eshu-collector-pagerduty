@@ -15,10 +15,20 @@
 // and coverage-warning kinds. The host builds the durable envelope, validates
 // the Result, and owns claims, leases, and commits.
 //
+// Telemetry: the command (cmd/collector) bootstraps OpenTelemetry through
+// github.com/eshu-hq/eshu-sdk/otel BootstrapCollector, which extracts W3C
+// trace context from Request.TraceContext (TRACEPARENT/TRACESTATE env
+// fallback), exports the nine eshu_dp_pagerduty_collector_* metrics as live
+// deltas in Result.Telemetry, flushes bounded OTLP spans, and writes
+// canonical JSON logs to stderr so stdout stays pure JSON Result. See
+// docs/reference/telemetry.md.
+//
 // Boundary: this package imports only the published SDK modules
 // (github.com/eshu-hq/eshu-sdk/collector,
-// github.com/eshu-hq/eshu-sdk/factschema), the standard library, and this
-// module's own internal packages. It never imports go/internal from the core
-// module, another collector implementation, or any Postgres, graph, queue, or
-// lease handle. boundary_test.go enforces that boundary.
+// github.com/eshu-hq/eshu-sdk/factschema, github.com/eshu-hq/eshu-sdk/otel,
+// github.com/eshu-hq/eshu-sdk/runtimecontract), go.opentelemetry.io/otel,
+// the standard library, and this module's own internal packages. It never
+// imports go/internal from the core module, another collector
+// implementation, or any Postgres, graph, queue, or lease handle.
+// boundary_test.go enforces that boundary.
 package collector

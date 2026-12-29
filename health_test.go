@@ -59,7 +59,7 @@ func TestSDKMonitorSetResourceReflectedInSnapshot(t *testing.T) {
 	}
 }
 
-// TestSDKMonitorHealthLineBytes pins the stderr "collector health:" payload:
+// TestSDKMonitorHealthLineBytes pins the stderr "collector health" payload:
 // last_success_at is omitted while zero (omitzero) and present, in UTC, after
 // a success, with this collector's own resource tag.
 func TestSDKMonitorHealthLineBytes(t *testing.T) {

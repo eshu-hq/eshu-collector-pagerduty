@@ -7,10 +7,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"time"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	otelmetric "go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/eshu-hq/eshu-collector-pagerduty/internal/pagerduty"
 	"github.com/eshu-hq/eshu-sdk/collector/transport"
@@ -39,11 +45,36 @@ type Handler struct {
 	// Metrics collects eshu_dp_pagerduty_collector_* telemetry across claims;
 	// nil creates a per-claim recorder so Summary.Metrics is always populated.
 	Metrics *Metrics
+	// Meter, when set, binds the claim's Metrics recorder to OTEL instruments
+	// (Metrics.BindMeter) so observations also land in sdk.Result.Telemetry
+	// through the command's BootstrapCollector runtime. Binding is
+	// non-fatal: a bind failure keeps legacy Snapshot/FormatPrometheus
+	// recording. Nil keeps legacy-only recording.
+	Meter otelmetric.Meter
+	// Tracer, when set, emits the bounded pagerduty.collect root span and one
+	// pagerduty.api child span per provider call, carrying only closed-set
+	// operation, status-class, state, and failure-class tokens plus counts.
+	// Nil selects a no-op tracer.
+	Tracer trace.Tracer
+	// Logger, when set, receives one bounded canonical claim log line per
+	// Handle call (state, failure class, counts, duration). The command
+	// passes the BootstrapCollector Logger, which writes JSON to stderr.
+	// Nil disables Handler-level logging.
+	Logger *slog.Logger
+}
+
+func (h Handler) tracer() trace.Tracer {
+	if h.Tracer != nil {
+		return h.Tracer
+	}
+	return noop.NewTracerProvider().Tracer("pagerduty-collector")
 }
 
 // Summary is the bounded view of one Handle call, written to stderr for a
-// local run (see Health: the host drops stderr text today). It carries counts
-// and bounded identifiers only, so it is safe to log.
+// local run. The durable metric path is sdk.Result.Telemetry (the host's
+// process runner keeps only a byte count of stderr), so this is the local
+// debugging view. It carries counts and bounded identifiers only, so it is
+// safe to log.
 type Summary struct {
 	State            sdk.ResultState    `json:"state"`
 	FailureClass     string             `json:"failure_class,omitempty"`
@@ -116,6 +147,15 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 	if metrics == nil {
 		metrics = NewMetrics()
 	}
+	if h.Meter != nil {
+		// Binding is non-fatal: legacy recording continues either way.
+		_ = metrics.BindMeter(h.Meter)
+	}
+	tracer := h.tracer()
+	ctx, span := tracer.Start(ctx, "pagerduty.collect", trace.WithAttributes(
+		attribute.String("collector_kind", CollectorKind),
+	))
+	defer span.End()
 	effectiveMaxResultBytes := DefaultMaxResultBytes
 	if timeout, ok := clampedDeadlineTimeout(startedAt, claim.Deadline); ok {
 		var cancel context.CancelFunc
@@ -128,8 +168,27 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 		if summary.MaxResultBytes <= 0 {
 			summary.MaxResultBytes = effectiveMaxResultBytes
 		}
-		metrics.ObserveClaim(summary)
+		metrics.observeClaim(ctx, summary)
 		summary.Metrics = metrics.Snapshot()
+		span.SetAttributes(
+			attribute.String("state", boundedLabelValue(string(result.State), "unknown")),
+			attribute.String("failure_class", boundedLabelValue(summary.FailureClass, "none")),
+			attribute.Int("fact_count", summary.FactCount),
+		)
+		if summary.FailureClass != "" {
+			span.SetStatus(codes.Error, boundedLabelValue(summary.FailureClass, "unknown"))
+		} else {
+			span.SetStatus(codes.Ok, "")
+		}
+		if h.Logger != nil {
+			h.Logger.InfoContext(ctx, "pagerduty claim handled",
+				slog.String("state", boundedLabelValue(string(result.State), "unknown")),
+				slog.String("failure_class", boundedLabelValue(summary.FailureClass, "none")),
+				slog.Int("fact_count", summary.FactCount),
+				slog.Int("warning_count", summary.WarningCount),
+				slog.Int64("duration_ms", summary.DurationMS),
+			)
+		}
 		return result, summary
 	}
 	fail := func(class string, terminal bool, retryAfter time.Duration) (sdk.Result, Summary) {
@@ -163,12 +222,34 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 		}
 		return time.Now()
 	}
+	// startRequest opens the pagerduty.api span before the HTTP exchange
+	// and closes it with the bounded status class (Error at 4xx/5xx or on a
+	// transport failure), so span durations cover the real provider call.
+	startRequest := func(reqCtx context.Context, operation string) (context.Context, func(int)) {
+		reqCtx, apiSpan := tracer.Start(reqCtx, "pagerduty.api", trace.WithAttributes(
+			attribute.String("operation", boundedLabelValue(operation, "unknown")),
+		))
+		return reqCtx, func(statusCode int) {
+			statusClass := statusCodeClass(statusCode)
+			apiSpan.SetAttributes(attribute.String("status_class", statusClass))
+			if statusCode <= 0 || statusCode >= 400 {
+				apiSpan.SetStatus(codes.Error, statusClass)
+			} else {
+				apiSpan.SetStatus(codes.Ok, "")
+			}
+			apiSpan.End()
+		}
+	}
+	onRequest := func(operation string, statusCode int) {
+		metrics.observeAPIRequest(ctx, operation, statusCode)
+	}
 	client, err := pagerduty.NewClient(pagerduty.ClientConfig{
-		BaseURL:   config.Target.APIBaseURL,
-		Token:     config.Token,
-		Client:    h.HTTPClient,
-		Now:       clientNow,
-		OnRequest: metrics.ObserveAPIRequest,
+		BaseURL:      config.Target.APIBaseURL,
+		Token:        config.Token,
+		Client:       h.HTTPClient,
+		Now:          clientNow,
+		OnRequest:    onRequest,
+		StartRequest: startRequest,
 	})
 	if err != nil {
 		return fail(FailureClassConfigInvalid, true, 0)

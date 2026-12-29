@@ -25,6 +25,10 @@ type Request struct {
 	Claim           sdk.Claim      `json:"claim"`
 	Contract        sdk.Contract   `json:"contract"`
 	Config          map[string]any `json:"config,omitempty"`
+	// TraceContext carries optional W3C Trace Context headers from the host
+	// span. The command passes it to eshu-sdk/otel BootstrapCollector, which
+	// falls back to TRACEPARENT/TRACESTATE environment variables when absent.
+	TraceContext *sdk.TraceContext `json:"trace_context,omitempty"`
 }
 
 // DecodeRequest reads exactly one Request from r. It rejects unknown fields,
