@@ -4,6 +4,7 @@
 package collector
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -12,6 +13,9 @@ import (
 	"testing"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	sdkotel "github.com/eshu-hq/eshu-sdk/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu-collector-pagerduty/internal/pagerduty"
 )
@@ -260,5 +264,135 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 	}
 	if alert.SourceRef.URI != "https://grafana.example.invalid/alerting" {
 		t.Errorf("alert source_ref.uri = %q, want query-stripped URL", alert.SourceRef.URI)
+	}
+}
+
+// TestRedactionCanariesNeverAppearInTelemetryLogsOrSpans extends the canary
+// invariant to the OTEL surfaces: with a bound Meter, a recording Tracer, and
+// the canonical Logger wired into Handler, no routing key, integration key,
+// webhook secret, email, or phone canary and no API token may appear in
+// Result.Telemetry, canonical stderr log JSON, or any span name, attribute,
+// event, link, or status.
+func TestRedactionCanariesNeverAppearInTelemetryLogsOrSpans(t *testing.T) {
+	t.Parallel()
+
+	const (
+		canaryRoutingKey     = "e93facc04764012d7bfb002500d5d1a6"
+		canaryIntegrationKey = "7c4a8d09ca3762af61e59520943dc264"
+		canaryWebhookSecret  = "whsec_9f8e7d6c5b4a3210fedcba9876543210"
+		canaryEmail          = "canary@private.example"
+		canaryPhone          = "+14155550199"
+	)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/incidents":
+			if len(r.URL.Query()["statuses[]"]) > 0 {
+				_, _ = w.Write([]byte(`{"more":false,"incidents":[]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"more":false,"incidents":[{
+				"id":"PINC1","incident_number":42,"title":"Checkout 5xx","status":"triggered","urgency":"high",
+				"service":{"id":"PSVC1","type":"service_reference","summary":"checkout-api"},
+				"created_at":"2026-10-20T10:00:00Z",
+				"html_url":"https://example.invalid/incidents/PINC1?routing_key=` + canaryRoutingKey + `&wh=` + canaryWebhookSecret + `&contact=` + canaryEmail + `&tel=` + canaryPhone + `"
+			}]}`))
+		case "/incidents/PINC1/log_entries":
+			_, _ = w.Write([]byte(`{"more":false,"log_entries":[]}`))
+		case "/incidents/PINC1/related_change_events":
+			_, _ = w.Write([]byte(`{"more":false,"change_events":[]}`))
+		case "/incidents/PINC1/alerts":
+			_, _ = w.Write([]byte(`{"more":false,"alerts":[{
+				"id":"PALERT1",
+				"summary":"High error rate routing_key=` + canaryRoutingKey + ` integration_key=` + canaryIntegrationKey + ` ` + canaryWebhookSecret + ` contact ` + canaryEmail + ` ` + canaryPhone + `",
+				"status":"triggered","severity":"critical",
+				"alert_key":"` + canaryRoutingKey + `",
+				"created_at":"2026-10-20T10:00:00Z",
+				"service":{"id":"PSVC1","summary":"checkout-api"},
+				"integration":{"id":"PINT1","summary":"Events API v2"},
+				"html_url":"https://example.invalid/alerts/PALERT1?wh=` + canaryWebhookSecret + `"
+			}]}`))
+		case "/change_events":
+			_, _ = w.Write([]byte(`{"more":false,"change_events":[]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	var logBuf bytes.Buffer
+	otelCtx, rt, err := sdkotel.BootstrapCollector(context.Background(), sdkotel.CollectorConfig{
+		ServiceName:            "eshu-collector-pagerduty",
+		LogWriter:              &logBuf,
+		DisableGlobalProviders: true,
+	}, sdk.Request{})
+	if err != nil {
+		t.Fatalf("BootstrapCollector() error = %v", err)
+	}
+	t.Cleanup(func() { _ = rt.Shutdown(context.Background()) })
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+
+	handler := testHandler(server.Client())
+	handler.Meter = rt.Meter("eshu-collector-pagerduty")
+	handler.Tracer = provider.Tracer("eshu-collector-pagerduty")
+	handler.Logger = rt.Logger
+
+	result, summary := handler.Handle(otelCtx, testRequest(testConfig(server.URL, nil)))
+	if result.State != sdk.ResultComplete {
+		t.Fatalf("State = %q (class %q), want complete", result.State, summary.FailureClass)
+	}
+
+	tel, err := rt.CollectTelemetry(otelCtx)
+	if err != nil {
+		t.Fatalf("CollectTelemetry() error = %v", err)
+	}
+	if tel != nil {
+		if err := tel.Validate(); err != nil {
+			t.Fatalf("telemetry fails SDK validation: %v", err)
+		}
+		result.Telemetry = tel
+	}
+
+	telemetryBytes, err := json.Marshal(result.Telemetry)
+	if err != nil {
+		t.Fatalf("json.Marshal(telemetry) error = %v", err)
+	}
+	resultBytes, err := json.Marshal(result)
+	if err != nil {
+		t.Fatalf("json.Marshal(result) error = %v", err)
+	}
+
+	var spanDump strings.Builder
+	for _, span := range recorder.Ended() {
+		spanDump.WriteString(span.Name() + " " + span.Status().Description + "\n")
+		attrs, err := json.Marshal(span.Attributes())
+		if err != nil {
+			t.Fatalf("marshal span attributes: %v", err)
+		}
+		spanDump.Write(attrs)
+		spanDump.WriteByte('\n')
+		for _, event := range span.Events() {
+			spanDump.WriteString(event.Name + "\n")
+		}
+	}
+
+	canaries := []string{canaryRoutingKey, canaryIntegrationKey, canaryWebhookSecret, canaryEmail, canaryPhone, testTokenValue}
+	for _, canary := range canaries {
+		if strings.Contains(string(telemetryBytes), canary) {
+			t.Errorf("Result.Telemetry leaked canary %q", canary)
+		}
+		if strings.Contains(string(resultBytes), canary) {
+			t.Errorf("emitted result leaked canary %q", canary)
+		}
+		if strings.Contains(logBuf.String(), canary) {
+			t.Errorf("canonical stderr logs leaked canary %q", canary)
+		}
+		if strings.Contains(spanDump.String(), canary) {
+			t.Errorf("span dump leaked canary %q", canary)
+		}
 	}
 }

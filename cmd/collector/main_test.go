@@ -110,8 +110,8 @@ func TestRunServesOneRequestAsOneResult(t *testing.T) {
 		if _, err := sdk.NewValidator(collector.Contract()).ValidateResult(result); err != nil {
 			t.Fatalf("result fails SDK validation: %v", err)
 		}
-		if !strings.Contains(stderr.String(), "collector health:") {
-			t.Fatalf("stderr = %q, want a health line", stderr.String())
+		if !strings.Contains(stderr.String(), `"message":"collector health"`) {
+			t.Fatalf("stderr = %q, want a canonical collector health line", stderr.String())
 		}
 		if strings.Contains(stderr.String(), tokenValue) || strings.Contains(stderr.String(), server.URL) {
 			t.Fatalf("stderr leaks the token or URL: %s", stderr.String())
@@ -274,7 +274,8 @@ func TestSeedFailsClosedOnUnwritableDestination(t *testing.T) {
 
 // TestRunReportsConfiguredMaxResultBytesAndMetrics proves cmd/collector honors
 // the activation's configured max_result_bytes (rather than hardcoding
-// DefaultMaxResultBytes) and emits eshu_dp_pagerduty_collector_* metrics on stderr.
+// DefaultMaxResultBytes) and emits eshu_dp_pagerduty_collector_* metrics in the
+// canonical stderr health line and in Result.Telemetry.
 func TestRunReportsConfiguredMaxResultBytesAndMetrics(t *testing.T) {
 	t.Parallel()
 
@@ -294,7 +295,16 @@ func TestRunReportsConfiguredMaxResultBytesAndMetrics(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, stderr = %s", code, stderr.String())
 	}
-	line := strings.TrimPrefix(strings.TrimSpace(stderr.String()), "collector health: ")
+	line := ""
+	for _, candidate := range strings.Split(strings.TrimSpace(stderr.String()), "\n") {
+		if strings.Contains(candidate, `"message":"collector health"`) {
+			line = candidate
+			break
+		}
+	}
+	if line == "" {
+		t.Fatalf("stderr = %q, want a canonical collector health line", stderr.String())
+	}
 	var healthDoc struct {
 		Resource struct {
 			MaxResultBytes int `json:"max_result_bytes"`

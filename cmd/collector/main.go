@@ -10,17 +10,25 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/collector/health"
 	sdkseed "github.com/eshu-hq/eshu-sdk/collector/seed"
 	"github.com/eshu-hq/eshu-sdk/collector/transport"
+	sdkotel "github.com/eshu-hq/eshu-sdk/otel"
 
 	collector "github.com/eshu-hq/eshu-collector-pagerduty"
 )
+
+// serviceVersion mirrors manifest.yaml metadata.version for the OTEL
+// service.version resource attribute.
+const serviceVersion = "0.2.0"
 
 // deps are the process inputs the command reads, injectable for tests.
 type deps struct {
@@ -68,11 +76,28 @@ func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d dep
 	signalCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// BootstrapCollector extracts W3C trace context from the request (or the
+	// TRACEPARENT/TRACESTATE environment fallback), records metrics for
+	// Result.Telemetry, exports bounded OTLP spans, and logs canonical JSON
+	// to stderr only, so stdout stays pure JSON collector.Result.
+	rtCtx, rt := bootstrapTelemetry(signalCtx, stderr, request, d)
+
 	handler := collector.Handler{Getenv: d.getenv, Now: d.now}
 	if d.httpClient != nil {
 		handler.HTTPClient = d.httpClient
 	}
-	result, summary := handler.Handle(signalCtx, request)
+	if rt != nil {
+		handler.Meter = rt.Meter("eshu-collector-pagerduty")
+		handler.Tracer = rt.Tracer("eshu-collector-pagerduty")
+		handler.Logger = rt.Logger
+		defer func() { _ = rt.Shutdown(context.Background()) }()
+	}
+	result, summary := handler.Handle(rtCtx, request)
+	if rt != nil {
+		if tel, telErr := rt.CollectTelemetry(rtCtx); telErr == nil && tel != nil && tel.Validate() == nil {
+			result.Telemetry = tel
+		}
+	}
 	maxResultBytes := summary.MaxResultBytes
 	if maxResultBytes <= 0 {
 		maxResultBytes = collector.DefaultMaxResultBytes
@@ -87,7 +112,7 @@ func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d dep
 		}
 		monitor.ObserveSuccess(summary.FreshnessHint, now().UTC())
 	}
-	logSummary(stderr, monitor, summary)
+	logSummary(rtCtx, stderr, rt, monitor, summary)
 
 	if err := json.NewEncoder(stdout).Encode(result); err != nil {
 		_, _ = fmt.Fprintf(stderr, "collector: write result: %v\n", errors.Unwrap(err))
@@ -96,16 +121,56 @@ func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d dep
 	return 0
 }
 
-// logSummary writes one bounded health line to standard error. The summary
-// carries counts and bounded identifiers only: never a token, URL, or provider
-// body.
-func logSummary(stderr io.Writer, monitor *health.Monitor[collector.ResourceUse], summary collector.Summary) {
-	snapshot, resource := monitor.Snapshot()
-	line, err := json.Marshal(map[string]any{"health": snapshot, "resource": resource, "claim": summary})
-	if err != nil {
-		return
+// bootstrapTelemetry runs BootstrapCollector for one claim. Telemetry is
+// strictly non-fatal: a bootstrap failure degrades to plain stderr notes with
+// no Result.Telemetry rather than failing the claim. TRACEPARENT/TRACESTATE
+// are read through the injectable getenv when the request carries no
+// trace_context, so hosts on legacy protocols still propagate via the
+// process environment.
+func bootstrapTelemetry(ctx context.Context, stderr io.Writer, request collector.Request, d deps) (context.Context, *sdkotel.CollectorRuntime) {
+	traceContext := request.TraceContext
+	if traceContext == nil && d.getenv != nil {
+		if tp := strings.TrimSpace(d.getenv("TRACEPARENT")); tp != "" {
+			traceContext = &sdk.TraceContext{Traceparent: tp, Tracestate: strings.TrimSpace(d.getenv("TRACESTATE"))}
+		}
 	}
-	_, _ = fmt.Fprintf(stderr, "collector health: %s\n", line)
+	sdkReq := sdk.Request{
+		ProtocolVersion: request.ProtocolVersion,
+		Claim:           request.Claim,
+		Contract:        request.Contract,
+		Config:          request.Config,
+		TraceContext:    traceContext,
+	}
+	rtCtx, rt, err := sdkotel.BootstrapCollector(ctx, sdkotel.CollectorConfig{
+		ServiceName:    "eshu-collector-pagerduty",
+		ServiceVersion: serviceVersion,
+		Component:      "collector",
+		RuntimeRole:    "collector",
+		LogWriter:      stderr,
+	}, sdkReq)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "collector: telemetry bootstrap failed; continuing without Result.Telemetry")
+		return ctx, nil
+	}
+	return rtCtx, rt
+}
+
+// logSummary writes one bounded canonical health line to stderr through the
+// BootstrapCollector Logger (rt.Logger, telemetrycontract.NewLogger) when
+// available, falling back to a minimal JSON slog line. The summary carries
+// counts and bounded identifiers only: never a token, URL, or provider body.
+// Stdout is never written here; it carries only the JSON collector.Result.
+func logSummary(ctx context.Context, stderr io.Writer, rt *sdkotel.CollectorRuntime, monitor *health.Monitor[collector.ResourceUse], summary collector.Summary) {
+	snapshot, resource := monitor.Snapshot()
+	logger := slog.New(slog.NewJSONHandler(stderr, nil))
+	if rt != nil && rt.Logger != nil {
+		logger = rt.Logger
+	}
+	logger.InfoContext(ctx, "collector health",
+		slog.Any("health", snapshot),
+		slog.Any("resource", resource),
+		slog.Any("claim", summary),
+	)
 }
 
 // runSeed implements the `seed` subcommand used by the component-extension

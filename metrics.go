@@ -4,16 +4,21 @@
 package collector
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
 	"sync"
 )
 
-// Metrics records bounded Prometheus-compatible telemetry counters and gauges
-// under the manifest-declared MetricsPrefix ("eshu_dp_pagerduty_collector_").
-// It uses only the standard library so the standalone collector keeps its
-// SDK-only dependency boundary.
+// Metrics records bounded telemetry counters and gauges under the
+// manifest-declared MetricsPrefix ("eshu_dp_pagerduty_collector_").
+//
+// The legacy in-memory store backs Snapshot and FormatPrometheus for local
+// and library use. When BindMeter has bound an OpenTelemetry metric.Meter
+// (the cmd/collector BootstrapCollector path), every observation is also
+// recorded on OTEL instruments so the host receives live deltas in
+// sdk.Result.Telemetry. See docs/reference/telemetry.md.
 type Metrics struct {
 	mu               sync.Mutex
 	claimsByOutcome  map[string]float64
@@ -25,6 +30,9 @@ type Metrics struct {
 	deadlineSkips    float64
 	resultBytes      float64
 	claimDurationSec float64
+	otel             otelInstruments
+	hasOTEL          bool
+	recordCtx        context.Context
 }
 
 // NewMetrics returns an empty goroutine-safe Metrics recorder.
@@ -50,7 +58,11 @@ func (m *Metrics) ObserveAPIRequest(operation string, statusCode int) {
 	key := op + "\x00" + statusClass
 	m.mu.Lock()
 	m.apiByOpAndStatus[key]++
+	instruments, hasOTEL, ctx := m.otel, m.hasOTEL, m.recordCtx
 	m.mu.Unlock()
+	if hasOTEL {
+		instruments.recordAPIRequest(ctx, op, statusClass)
+	}
 }
 
 // ObserveClaim records bounded claim-level counters and gauges from one Handle
@@ -70,7 +82,6 @@ func (m *Metrics) ObserveClaim(summary Summary) {
 	outcomeKey := state + "\x00" + failureClass
 
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.claimsByOutcome[outcomeKey]++
 	for kind, count := range summary.FactsByKind {
 		m.factsByKind[kind] += float64(count)
@@ -81,6 +92,11 @@ func (m *Metrics) ObserveClaim(summary Summary) {
 	m.deadlineSkips += float64(summary.DeadlineSkips)
 	m.resultBytes = float64(summary.ResultBytes)
 	m.claimDurationSec = float64(summary.DurationMS) / 1000.0
+	instruments, hasOTEL, ctx := m.otel, m.hasOTEL, m.recordCtx
+	m.mu.Unlock()
+	if hasOTEL {
+		instruments.recordClaim(ctx, state, failureClass, summary)
+	}
 }
 
 // Snapshot returns a flat map of manifest-prefixed metric names to values,

@@ -60,9 +60,9 @@ Results finish in one of four states:
 - `retryable`: retry later (`rate_limited` on HTTP 408/409/425/429, `retryable` on 5xx/transport/malformed bodies, `claim_deadline_exceeded`, or `canceled`, with `retry_after_seconds` attached when present).
 - `terminal`: operator action required (`auth_denied` on 401/403, `not_found` on 404, other 4xx, or `config_invalid`, `credential_missing`, `unsupported_option`, `scope_not_configured`, `invalid_claim`, `result_too_large`, `fact_invalid`).
 
-The collector fills in fact count, warning count, and source latency, and the host records the failure class from the result. Each claim also writes one `collector health: {...}` JSON line to stderr. That line is useful for local runs, though the host's process runner keeps only a byte count and drops stderr text.
+The collector fills in fact count, warning count, and source latency, and the host records the failure class from the result. Each claim also writes canonical JSON log lines to stderr (including `collector health`, carrying the monitor snapshot, resource bounds, and the bounded claim summary). Those lines are useful for local runs; the host's process runner keeps only a byte count of stderr, so the durable metric path is `Result.Telemetry`, not stderr.
 
-Metrics: the collector records bounded counters and gauges under `eshu_dp_pagerduty_collector_` (`claims_total`, `claim_duration_seconds`, `facts_emitted_total`, `api_requests_total`, `pages_fetched_total`, `warnings_total`, `redactions_total`, `deadline_skips_total`, and `result_bytes`). Each `collector health: {...}` summary includes the `metrics` snapshot, and `Metrics.FormatPrometheus()` renders Prometheus text exposition format (the stdio process runner does not expose an HTTP scrape port).
+Metrics: the collector records the nine bounded `eshu_dp_pagerduty_collector_*` metrics on OpenTelemetry instruments bootstrapped per claim via `eshu-sdk/otel` `BootstrapCollector` (`claims_total{state,failure_class}`, `claim_duration_seconds`, `facts_emitted_total{kind}`, `api_requests_total{operation,status_class}`, `pages_fetched_total`, `warnings_total`, `redactions_total`, `deadline_skips_total`, and `result_bytes`). They are exported live as validated deltas in `Result.Telemetry` for host-side cumulative replay — metrics are not dropped with stderr — and bounded `pagerduty.collect` / `pagerduty.api` spans flush over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. W3C trace context comes from the Request `trace_context` (or the `TRACEPARENT`/`TRACESTATE` env fallback). The `collector health` stderr line still embeds the legacy `metrics` snapshot, and `Metrics.FormatPrometheus()` renders Prometheus text exposition format for local/library use (the stdio process runner does not expose an HTTP scrape port). Full detail: [docs/reference/telemetry.md](../reference/telemetry.md).
 
 ## Troubleshooting
 
@@ -107,8 +107,11 @@ Exact pins from [go.mod](../../go.mod), with no `replace` directives:
 
 | Module | Pin |
 | --- | --- |
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.3.0` |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.5.0` |
 | `github.com/eshu-hq/eshu-sdk/factschema` | `v0.2.0` |
+| `github.com/eshu-hq/eshu-sdk/otel` | `v0.1.0` |
+| `github.com/eshu-hq/eshu-sdk/runtimecontract` | `v0.5.0` |
+| `go.opentelemetry.io/otel` | `v1.48.0` |
 | `gopkg.in/yaml.v3` | `v3.0.1` |
 
 Go version in `go.mod`: `1.26.12`.
