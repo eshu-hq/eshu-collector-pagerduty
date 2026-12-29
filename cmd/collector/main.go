@@ -93,14 +93,12 @@ func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d dep
 		defer func() { _ = rt.Shutdown(context.Background()) }()
 	}
 	result, summary := handler.Handle(rtCtx, request)
-	if rt != nil {
-		if tel, telErr := rt.CollectTelemetry(rtCtx); telErr == nil && tel != nil && tel.Validate() == nil {
-			result.Telemetry = tel
-		}
-	}
 	maxResultBytes := summary.MaxResultBytes
 	if maxResultBytes <= 0 {
 		maxResultBytes = collector.DefaultMaxResultBytes
+	}
+	if rt != nil {
+		attachTelemetry(rt, rtCtx, &result, maxResultBytes)
 	}
 	monitor.SetResource(collector.ResourceUse{MaxResultBytes: maxResultBytes})
 	if summary.FailureClass != "" {
@@ -121,15 +119,53 @@ func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d dep
 	return 0
 }
 
+// attachTelemetry snapshots the claim's OTEL deltas into result.Telemetry.
+// Collection runs on a context without cancellation: the claim context is
+// routinely canceled (signal, deadline, host stop) by the time Handle
+// returns, and the metrics recorded so far - above all the canceled claim's
+// own claims_total delta - must still reach the host. After attaching, the
+// marshaled result is re-checked against maxResultBytes (the Handler check
+// predates telemetry): if telemetry would push the payload over budget it
+// is omitted so the facts survive within budget. Every drop is a bounded
+// warning on the canonical logger; no error text is logged, so nothing
+// provider-shaped can reach stderr through this path.
+func attachTelemetry(rt *sdkotel.CollectorRuntime, rtCtx context.Context, result *sdk.Result, maxResultBytes int) {
+	collectCtx := context.WithoutCancel(rtCtx)
+	tel, telErr := rt.CollectTelemetry(collectCtx)
+	switch {
+	case telErr != nil:
+		warnTelemetry(rt, collectCtx, "collector telemetry collection failed; continuing without Result.Telemetry")
+		return
+	case tel == nil:
+		return
+	case tel.Validate() != nil:
+		warnTelemetry(rt, collectCtx, "collector telemetry snapshot invalid; continuing without Result.Telemetry")
+		return
+	}
+	result.Telemetry = tel
+	if encoded, err := json.Marshal(result); err != nil || len(encoded) > maxResultBytes {
+		result.Telemetry = nil
+		warnTelemetry(rt, collectCtx, "collector telemetry omitted: result would exceed max_result_bytes")
+	}
+}
+
+// warnTelemetry logs one bounded telemetry warning through the
+// BootstrapCollector logger when one is available.
+func warnTelemetry(rt *sdkotel.CollectorRuntime, ctx context.Context, msg string) {
+	if rt != nil && rt.Logger != nil {
+		rt.Logger.WarnContext(ctx, msg)
+	}
+}
+
 // bootstrapTelemetry runs BootstrapCollector for one claim. Telemetry is
-// strictly non-fatal: a bootstrap failure degrades to plain stderr notes with
-// no Result.Telemetry rather than failing the claim. TRACEPARENT/TRACESTATE
+// strictly non-fatal: a bootstrap failure degrades to a JSON stderr warning
+// with no Result.Telemetry rather than failing the claim. TRACEPARENT/TRACESTATE
 // are read through the injectable getenv when the request carries no
 // trace_context, so hosts on legacy protocols still propagate via the
 // process environment.
 func bootstrapTelemetry(ctx context.Context, stderr io.Writer, request collector.Request, d deps) (context.Context, *sdkotel.CollectorRuntime) {
 	traceContext := request.TraceContext
-	if traceContext == nil && d.getenv != nil {
+	if (traceContext == nil || strings.TrimSpace(traceContext.Traceparent) == "") && d.getenv != nil {
 		if tp := strings.TrimSpace(d.getenv("TRACEPARENT")); tp != "" {
 			traceContext = &sdk.TraceContext{Traceparent: tp, Tracestate: strings.TrimSpace(d.getenv("TRACESTATE"))}
 		}
@@ -149,7 +185,9 @@ func bootstrapTelemetry(ctx context.Context, stderr io.Writer, request collector
 		LogWriter:      stderr,
 	}, sdkReq)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "collector: telemetry bootstrap failed; continuing without Result.Telemetry")
+		// No runtime logger exists yet, so fall back to a plain JSON slog
+		// line: stderr stays canonical JSON even on bootstrap failure.
+		slog.New(slog.NewJSONHandler(stderr, nil)).Warn("collector: telemetry bootstrap failed; continuing without Result.Telemetry")
 		return ctx, nil
 	}
 	return rtCtx, rt

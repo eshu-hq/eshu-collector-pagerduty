@@ -322,4 +322,6 @@ func TestRunReportsConfiguredMaxResultBytesAndMetrics(t *testing.T) {
 	if healthDoc.Claim.Metrics[collector.MetricsPrefix+"claims_total"] != 1 {
 		t.Fatalf("claim.metrics = %+v, want %sclaims_total=1", healthDoc.Claim.Metrics, collector.MetricsPrefix)
 	}
+	result := decodeStdoutResult(t, &stdout)
+	assertLiveTelemetry(t, result)
 }

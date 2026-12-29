@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	otelmetric "go.opentelemetry.io/otel/metric"
 )
 
 // Metrics records bounded telemetry counters and gauges under the
@@ -32,7 +34,7 @@ type Metrics struct {
 	claimDurationSec float64
 	otel             otelInstruments
 	hasOTEL          bool
-	recordCtx        context.Context
+	boundMeter       otelmetric.Meter
 }
 
 // NewMetrics returns an empty goroutine-safe Metrics recorder.
@@ -46,7 +48,16 @@ func NewMetrics() *Metrics {
 
 // ObserveAPIRequest records one outbound PagerDuty REST API call using only
 // bounded operation tokens and HTTP status classes (never URLs or secrets).
+// Library callers record without a claim context; Handler passes the claim
+// context through observeAPIRequest so OTEL exemplars join the claim trace.
 func (m *Metrics) ObserveAPIRequest(operation string, statusCode int) {
+	m.observeAPIRequest(context.Background(), operation, statusCode)
+}
+
+// observeAPIRequest is ObserveAPIRequest attributed to ctx. The context is
+// a call parameter, never recorder state, so concurrent claims sharing one
+// Metrics cannot cross-attribute each other's recordings.
+func (m *Metrics) observeAPIRequest(ctx context.Context, operation string, statusCode int) {
 	if m == nil {
 		return
 	}
@@ -58,16 +69,22 @@ func (m *Metrics) ObserveAPIRequest(operation string, statusCode int) {
 	key := op + "\x00" + statusClass
 	m.mu.Lock()
 	m.apiByOpAndStatus[key]++
-	instruments, hasOTEL, ctx := m.otel, m.hasOTEL, m.recordCtx
+	instruments, hasOTEL := m.otel, m.hasOTEL
 	m.mu.Unlock()
 	if hasOTEL {
 		instruments.recordAPIRequest(ctx, op, statusClass)
 	}
 }
 
-// ObserveClaim records bounded claim-level counters and gauges from one Handle
-// summary.
+// ObserveClaim records bounded claim-level counters and gauges from one
+// Handle summary. Handler passes the claim context through observeClaim so
+// OTEL exemplars join the claim trace.
 func (m *Metrics) ObserveClaim(summary Summary) {
+	m.observeClaim(context.Background(), summary)
+}
+
+// observeClaim is ObserveClaim attributed to ctx (see observeAPIRequest).
+func (m *Metrics) observeClaim(ctx context.Context, summary Summary) {
 	if m == nil {
 		return
 	}
@@ -92,7 +109,7 @@ func (m *Metrics) ObserveClaim(summary Summary) {
 	m.deadlineSkips += float64(summary.DeadlineSkips)
 	m.resultBytes = float64(summary.ResultBytes)
 	m.claimDurationSec = float64(summary.DurationMS) / 1000.0
-	instruments, hasOTEL, ctx := m.otel, m.hasOTEL, m.recordCtx
+	instruments, hasOTEL := m.otel, m.hasOTEL
 	m.mu.Unlock()
 	if hasOTEL {
 		instruments.recordClaim(ctx, state, failureClass, summary)

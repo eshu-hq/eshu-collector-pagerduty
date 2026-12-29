@@ -32,9 +32,16 @@ W3C trace context extraction, in order:
 The bootstrapped `Meter`, `Tracer`, and canonical `Logger` are passed into
 `Handler` (`Handler.Meter`, `Handler.Tracer`, `Handler.Logger`). After
 `Handle` returns, the command snapshots the in-process metrics with
-`rt.CollectTelemetry`, validates the snapshot with `Telemetry.Validate()`,
-attaches it as `result.Telemetry`, writes the Result to stdout, and shuts the
-runtime down with the bounded, non-fatal OTLP flush timeout (500 ms default).
+`rt.CollectTelemetry` on a context without cancellation (so a canceled
+claim still exports its deltas), validates the snapshot with
+`Telemetry.Validate()`, and attaches it as `result.Telemetry`. The
+marshaled result is then re-checked against `max_result_bytes`: if the
+telemetry would push it over budget, the telemetry is omitted (with a
+bounded warning on stderr) so the facts still go out within budget. The
+command then writes the Result to stdout and shuts the runtime down with
+the bounded, non-fatal OTLP flush timeout (500 ms default). A telemetry
+collection failure is likewise a bounded stderr warning, never a failed
+claim.
 
 Telemetry bootstrap is non-fatal: if `BootstrapCollector` fails, the claim
 still runs, the Result simply carries no `Telemetry`, and health logging
@@ -65,9 +72,15 @@ for library and local use whether or not a meter is bound.
 | `eshu_dp_pagerduty_collector_deadline_skips_total` | counter | — | Incidents skipped by the 80% fan-out deadline cutoff. |
 | `eshu_dp_pagerduty_collector_result_bytes` | histogram (By) | — | Encoded byte size of handled claim results. |
 
-Label values are bounded closed-set tokens: anything outside
-`[a-z0-9_.-]` (max 64 bytes) records as `unknown`/`none`/`other`, so an
-unexpected value can never create a new high-cardinality series.
+Label values are bounded closed-set tokens. `state`, `status_class`, and
+`kind` are enforced against explicit allowlists (the SDK result states,
+the six status classes above, and the manifest fact kinds from
+`FactKinds()`); `operation` and `failure_class` must match
+`[a-z0-9_.-]` (max 64 bytes). Anything outside its set records as
+`unknown`/`none`/`other`, so an unexpected value can never create a new
+high-cardinality series. The histograms use explicit bucket boundaries:
+`claim_duration_seconds` spans 0.01–300 s and `result_bytes` spans
+256–4194304 By, in roughly doubling steps.
 
 ## Spans
 
@@ -75,10 +88,13 @@ unexpected value can never create a new high-cardinality series.
   `collector_kind`, plus at completion `state`, `failure_class`, and
   `fact_count`. Status is `Error` with the bounded failure class as the
   description on failure.
-- `pagerduty.api` — one child span per outbound PagerDuty REST call.
-  Attributes: `operation` (the same closed-set token as the metric label,
-  for example `list_incidents`, `list_services`, `list_oncalls`) and
-  `status_class`.
+- `pagerduty.api` — one child span per outbound PagerDuty REST call,
+  started before the HTTP exchange and ended after it, so its duration
+  covers the real provider call. Attributes: `operation` (the same
+  closed-set token as the metric label, for example `list_incidents`,
+  `list_services`, `list_oncalls`) and `status_class`. Status is `Error`
+  with the bounded status class as the description when the call fails
+  (HTTP 4xx/5xx or a transport failure), `Ok` otherwise.
 
 Spans never carry URLs, incident or service identifiers from provider
 payloads, API tokens, emails, phone numbers, routing keys, integration keys,
@@ -90,10 +106,12 @@ Canonical JSON log lines are written by
 `telemetrycontract.NewLogger` (via `rt.Logger`) to **stderr only**. Each line
 carries the canonical fields, including:
 
-- `timestamp`, `severity_text`, `severity_number`, `message`
+- `timestamp`, `severity_text`, `message`
 - `service_name` (`eshu-collector-pagerduty`), `service_namespace` (`eshu`),
   `component` (`collector`), `runtime_role` (`collector`)
-- `trace_id` / `span_id` when a span is active (the extracted host trace)
+- `severity_number` (`n`), plus `trace_id` / `span_id`, only when a span
+  is active (the extracted host trace); records logged without an active
+  span omit all three
 
 Two records are emitted per claim:
 
@@ -116,9 +134,12 @@ Two records are emitted per claim:
 ## Redaction guarantees
 
 `redaction_canary_test.go` proves that routing keys, integration keys,
-webhook secrets, emails, phone numbers, and the API token never appear in
-emitted facts, the claim summary, `Result.Telemetry`, canonical stderr logs,
-or span names/attributes/events/status. Metric labels and span/log attributes
+webhook secrets, emails, phone numbers, the API token, and the provider
+base URL never appear in emitted facts, the claim summary,
+`Result.Telemetry`, canonical stderr logs, or span
+names/attributes/events/links/status — on the success path over every
+endpoint (config validation enabled) and on HTTP 401/500 failure paths
+whose response bodies carry the canaries. Metric labels and span/log attributes
 use only the closed-set tokens listed above, and the SDK `Telemetry`
 validator additionally rejects sensitive label keys and secret-shaped label
 values before the Result leaves the process.

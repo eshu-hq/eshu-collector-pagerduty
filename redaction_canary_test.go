@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,27 +21,86 @@ import (
 	"github.com/eshu-hq/eshu-collector-pagerduty/internal/pagerduty"
 )
 
-// TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics proves the
-// structural redaction invariant across every PagerDuty endpoint: distinct
-// canary secrets, emails, phone numbers, and SMS markers injected into
-// provider responses never appear anywhere in emitted facts, summaries, or
-// Prometheus metrics while safe display names and structural metadata pass
-// through.
-func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
-	t.Parallel()
+// Canary secrets, contact markers, and phone shapes injected into provider
+// responses. None of them may ever reach facts, summaries, metrics,
+// Result.Telemetry, canonical logs, or spans.
+const (
+	canaryRoutingKey     = "e93facc04764012d7bfb002500d5d1a6"
+	canaryIntegrationKey = "7c4a8d09ca3762af61e59520943dc264"
+	canaryWebhookSecret  = "whsec_9f8e7d6c5b4a3210fedcba9876543210"
+	canaryEmail          = "canary@private.example"
+	canaryPhone          = "+1-555-0199"
+	canaryE164Phone      = "+14155550199"
+	canaryTelPhone       = "tel:+14155550199"
+	canaryUKPhone        = "+44 7700 900123"
+	canarySMS            = "sms-canary"
+)
 
-	const (
-		canaryRoutingKey     = "e93facc04764012d7bfb002500d5d1a6"
-		canaryIntegrationKey = "7c4a8d09ca3762af61e59520943dc264"
-		canaryWebhookSecret  = "whsec_9f8e7d6c5b4a3210fedcba9876543210"
-		canaryEmail          = "canary@private.example"
-		canaryPhone          = "+1-555-0199"
-		canaryE164Phone      = "+14155550199"
-		canaryTelPhone       = "tel:+14155550199"
-		canaryUKPhone        = "+44 7700 900123"
-		canarySMS            = "sms-canary"
-	)
+// canaryValues returns every canary plus the given extras (the API token,
+// the provider base URL) that must stay out of the named surfaces.
+func canaryValues(extra ...string) []string {
+	return append([]string{
+		canaryRoutingKey,
+		canaryIntegrationKey,
+		canaryWebhookSecret,
+		canaryEmail,
+		canaryPhone,
+		canaryE164Phone,
+		canaryTelPhone,
+		canaryUKPhone,
+		canarySMS,
+		testTokenValue,
+	}, extra...)
+}
 
+// assertNoCanaries fails the test for every canary present in surface.
+func assertNoCanaries(t *testing.T, surface, text string, canaries []string) {
+	t.Helper()
+	for _, canary := range canaries {
+		if strings.Contains(text, canary) {
+			t.Errorf("%s leaked canary %q", surface, canary)
+		}
+	}
+}
+
+// dumpSpans renders every observable span surface as text: name, status
+// code and description, attributes, event names and event attributes, and
+// links (span contexts and link attributes).
+func dumpSpans(t *testing.T, spans []sdktrace.ReadOnlySpan) string {
+	t.Helper()
+	var dump strings.Builder
+	for _, span := range spans {
+		fmt.Fprintf(&dump, "%s status=%v %q\n", span.Name(), span.Status().Code, span.Status().Description)
+		attrs, err := json.Marshal(span.Attributes())
+		if err != nil {
+			t.Fatalf("marshal span attributes: %v", err)
+		}
+		dump.Write(attrs)
+		dump.WriteByte('\n')
+		for _, event := range span.Events() {
+			eventAttrs, err := json.Marshal(event.Attributes)
+			if err != nil {
+				t.Fatalf("marshal span event attributes: %v", err)
+			}
+			fmt.Fprintf(&dump, "event %s %s\n", event.Name, eventAttrs)
+		}
+		links, err := json.Marshal(span.Links())
+		if err != nil {
+			t.Fatalf("marshal span links: %v", err)
+		}
+		dump.Write(links)
+		dump.WriteByte('\n')
+	}
+	return dump.String()
+}
+
+// canaryServer serves the full PagerDuty surface - incidents, log entries,
+// change events, alerts, standalone changes, and every live-configuration
+// endpoint (services, integrations, vendors, teams, business services,
+// escalation policies, schedules, oncalls, service dependencies) - with
+// canaries in URLs, summaries, contact fields, and key fields throughout.
+func canaryServer(t *testing.T) *httptest.Server {
+	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -167,6 +227,19 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
+	return server
+}
+
+// TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics proves the
+// structural redaction invariant across every PagerDuty endpoint: distinct
+// canary secrets, emails, phone numbers, and SMS markers injected into
+// provider responses never appear anywhere in emitted facts, summaries, or
+// Prometheus metrics while safe display names and structural metadata pass
+// through.
+func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
+	t.Parallel()
+
+	server := canaryServer(t)
 
 	metrics := NewMetrics()
 	handler := testHandler(server.Client())
@@ -186,31 +259,10 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("json.Marshal(summary) error = %v", err)
 	}
-	prom := metrics.FormatPrometheus()
-
-	canaries := []string{
-		canaryRoutingKey,
-		canaryIntegrationKey,
-		canaryWebhookSecret,
-		canaryEmail,
-		canaryPhone,
-		canaryE164Phone,
-		canaryTelPhone,
-		canaryUKPhone,
-		canarySMS,
-		testTokenValue,
-	}
-	for _, canary := range canaries {
-		if strings.Contains(string(resultBytes), canary) {
-			t.Errorf("emitted result leaked canary %q", canary)
-		}
-		if strings.Contains(string(summaryBytes), canary) {
-			t.Errorf("summary leaked canary %q", canary)
-		}
-		if strings.Contains(prom, canary) {
-			t.Errorf("prometheus metrics leaked canary %q", canary)
-		}
-	}
+	canaries := canaryValues()
+	assertNoCanaries(t, "emitted result", string(resultBytes), canaries)
+	assertNoCanaries(t, "summary", string(summaryBytes), canaries)
+	assertNoCanaries(t, "prometheus metrics", metrics.FormatPrometheus(), canaries)
 
 	// Verify safe plaintext display names, strict URL stripping, and redaction markers survived.
 	grouped := factsByKind(result)
@@ -268,58 +320,18 @@ func TestRedactionCanariesNeverAppearInFactsSummaryOrMetrics(t *testing.T) {
 }
 
 // TestRedactionCanariesNeverAppearInTelemetryLogsOrSpans extends the canary
-// invariant to the OTEL surfaces: with a bound Meter, a recording Tracer, and
-// the canonical Logger wired into Handler, no routing key, integration key,
-// webhook secret, email, or phone canary and no API token may appear in
-// Result.Telemetry, canonical stderr log JSON, or any span name, attribute,
-// event, link, or status.
+// invariant to the OTEL surfaces: with a bound Meter, a recording Tracer,
+// and the canonical Logger wired into Handler, and config validation
+// enabled over the full endpoint fixture, no canary, API token, or provider
+// base URL may appear in Result.Telemetry, canonical stderr log JSON, or
+// any span name, attribute, event (name or attributes), link, or status.
+// The failure subtests prove the same for HTTP 401/500 responses whose
+// bodies are stuffed with canaries: error logs, span status/attributes,
+// and the failure Result.Telemetry stay clean.
 func TestRedactionCanariesNeverAppearInTelemetryLogsOrSpans(t *testing.T) {
 	t.Parallel()
 
-	const (
-		canaryRoutingKey     = "e93facc04764012d7bfb002500d5d1a6"
-		canaryIntegrationKey = "7c4a8d09ca3762af61e59520943dc264"
-		canaryWebhookSecret  = "whsec_9f8e7d6c5b4a3210fedcba9876543210"
-		canaryEmail          = "canary@private.example"
-		canaryPhone          = "+14155550199"
-	)
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/incidents":
-			if len(r.URL.Query()["statuses[]"]) > 0 {
-				_, _ = w.Write([]byte(`{"more":false,"incidents":[]}`))
-				return
-			}
-			_, _ = w.Write([]byte(`{"more":false,"incidents":[{
-				"id":"PINC1","incident_number":42,"title":"Checkout 5xx","status":"triggered","urgency":"high",
-				"service":{"id":"PSVC1","type":"service_reference","summary":"checkout-api"},
-				"created_at":"2026-10-20T10:00:00Z",
-				"html_url":"https://example.invalid/incidents/PINC1?routing_key=` + canaryRoutingKey + `&wh=` + canaryWebhookSecret + `&contact=` + canaryEmail + `&tel=` + canaryPhone + `"
-			}]}`))
-		case "/incidents/PINC1/log_entries":
-			_, _ = w.Write([]byte(`{"more":false,"log_entries":[]}`))
-		case "/incidents/PINC1/related_change_events":
-			_, _ = w.Write([]byte(`{"more":false,"change_events":[]}`))
-		case "/incidents/PINC1/alerts":
-			_, _ = w.Write([]byte(`{"more":false,"alerts":[{
-				"id":"PALERT1",
-				"summary":"High error rate routing_key=` + canaryRoutingKey + ` integration_key=` + canaryIntegrationKey + ` ` + canaryWebhookSecret + ` contact ` + canaryEmail + ` ` + canaryPhone + `",
-				"status":"triggered","severity":"critical",
-				"alert_key":"` + canaryRoutingKey + `",
-				"created_at":"2026-10-20T10:00:00Z",
-				"service":{"id":"PSVC1","summary":"checkout-api"},
-				"integration":{"id":"PINT1","summary":"Events API v2"},
-				"html_url":"https://example.invalid/alerts/PALERT1?wh=` + canaryWebhookSecret + `"
-			}]}`))
-		case "/change_events":
-			_, _ = w.Write([]byte(`{"more":false,"change_events":[]}`))
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	t.Cleanup(server.Close)
+	server := canaryServer(t)
 
 	var logBuf bytes.Buffer
 	otelCtx, rt, err := sdkotel.BootstrapCollector(context.Background(), sdkotel.CollectorConfig{
@@ -341,7 +353,9 @@ func TestRedactionCanariesNeverAppearInTelemetryLogsOrSpans(t *testing.T) {
 	handler.Tracer = provider.Tracer("eshu-collector-pagerduty")
 	handler.Logger = rt.Logger
 
-	result, summary := handler.Handle(otelCtx, testRequest(testConfig(server.URL, nil)))
+	result, summary := handler.Handle(otelCtx, testRequest(testConfig(server.URL, map[string]any{
+		"config_validation_enabled": true,
+	})))
 	if result.State != sdk.ResultComplete {
 		t.Fatalf("State = %q (class %q), want complete", result.State, summary.FailureClass)
 	}
@@ -366,33 +380,90 @@ func TestRedactionCanariesNeverAppearInTelemetryLogsOrSpans(t *testing.T) {
 		t.Fatalf("json.Marshal(result) error = %v", err)
 	}
 
-	var spanDump strings.Builder
-	for _, span := range recorder.Ended() {
-		spanDump.WriteString(span.Name() + " " + span.Status().Description + "\n")
-		attrs, err := json.Marshal(span.Attributes())
-		if err != nil {
-			t.Fatalf("marshal span attributes: %v", err)
-		}
-		spanDump.Write(attrs)
-		spanDump.WriteByte('\n')
-		for _, event := range span.Events() {
-			spanDump.WriteString(event.Name + "\n")
-		}
-	}
+	canaries := canaryValues(server.URL)
+	assertNoCanaries(t, "Result.Telemetry", string(telemetryBytes), canaries)
+	assertNoCanaries(t, "emitted result", string(resultBytes), canaries)
+	assertNoCanaries(t, "canonical stderr logs", logBuf.String(), canaries)
+	assertNoCanaries(t, "span dump", dumpSpans(t, recorder.Ended()), canaries)
 
-	canaries := []string{canaryRoutingKey, canaryIntegrationKey, canaryWebhookSecret, canaryEmail, canaryPhone, testTokenValue}
-	for _, canary := range canaries {
-		if strings.Contains(string(telemetryBytes), canary) {
-			t.Errorf("Result.Telemetry leaked canary %q", canary)
-		}
-		if strings.Contains(string(resultBytes), canary) {
-			t.Errorf("emitted result leaked canary %q", canary)
-		}
-		if strings.Contains(logBuf.String(), canary) {
-			t.Errorf("canonical stderr logs leaked canary %q", canary)
-		}
-		if strings.Contains(spanDump.String(), canary) {
-			t.Errorf("span dump leaked canary %q", canary)
-		}
+	for _, tc := range []struct {
+		name      string
+		status    int
+		wantState sdk.ResultState
+		wantClass string
+	}{
+		{"unauthorized body never leaks", http.StatusUnauthorized, sdk.ResultTerminal, "auth_denied"},
+		{"server error body never leaks", http.StatusInternalServerError, sdk.ResultRetryable, "retryable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			failServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(`{"error":{"message":"routing_key=` + canaryRoutingKey +
+					` integration_key=` + canaryIntegrationKey + ` ` + canaryWebhookSecret +
+					` contact ` + canaryEmail + ` ` + canaryPhone + ` ` + canaryE164Phone +
+					` ` + canaryTelPhone + ` ` + canaryUKPhone + ` ` + canarySMS + ` ` + testTokenValue + `"}}`))
+			}))
+			t.Cleanup(failServer.Close)
+
+			var failLog bytes.Buffer
+			failCtx, failRT, err := sdkotel.BootstrapCollector(context.Background(), sdkotel.CollectorConfig{
+				ServiceName:            "eshu-collector-pagerduty",
+				LogWriter:              &failLog,
+				DisableGlobalProviders: true,
+			}, sdk.Request{})
+			if err != nil {
+				t.Fatalf("BootstrapCollector() error = %v", err)
+			}
+			t.Cleanup(func() { _ = failRT.Shutdown(context.Background()) })
+
+			failRecorder := tracetest.NewSpanRecorder()
+			failProvider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(failRecorder))
+			t.Cleanup(func() { _ = failProvider.Shutdown(context.Background()) })
+
+			failHandler := testHandler(failServer.Client())
+			failHandler.Meter = failRT.Meter("eshu-collector-pagerduty")
+			failHandler.Tracer = failProvider.Tracer("eshu-collector-pagerduty")
+			failHandler.Logger = failRT.Logger
+
+			failResult, failSummary := failHandler.Handle(failCtx, testRequest(testConfig(failServer.URL, map[string]any{
+				"config_validation_enabled": true,
+			})))
+			if failResult.State != tc.wantState || failSummary.FailureClass != tc.wantClass {
+				t.Fatalf("State = %q class = %q, want %q/%q", failResult.State, failSummary.FailureClass, tc.wantState, tc.wantClass)
+			}
+
+			failTel, err := failRT.CollectTelemetry(failCtx)
+			if err != nil {
+				t.Fatalf("CollectTelemetry() error = %v", err)
+			}
+			if failTel == nil {
+				t.Fatal("failure CollectTelemetry() = nil, want the failure claim delta")
+			}
+			if err := failTel.Validate(); err != nil {
+				t.Fatalf("failure telemetry fails SDK validation: %v", err)
+			}
+			failResult.Telemetry = failTel
+
+			failTelemetryBytes, err := json.Marshal(failResult.Telemetry)
+			if err != nil {
+				t.Fatalf("json.Marshal(failure telemetry) error = %v", err)
+			}
+			failResultBytes, err := json.Marshal(failResult)
+			if err != nil {
+				t.Fatalf("json.Marshal(failure result) error = %v", err)
+			}
+			failSummaryBytes, err := json.Marshal(failSummary)
+			if err != nil {
+				t.Fatalf("json.Marshal(failure summary) error = %v", err)
+			}
+
+			failCanaries := canaryValues(failServer.URL)
+			assertNoCanaries(t, "failure Result.Telemetry", string(failTelemetryBytes), failCanaries)
+			assertNoCanaries(t, "failure result", string(failResultBytes), failCanaries)
+			assertNoCanaries(t, "failure summary", string(failSummaryBytes), failCanaries)
+			assertNoCanaries(t, "failure canonical logs", failLog.String(), failCanaries)
+			assertNoCanaries(t, "failure span dump", dumpSpans(t, failRecorder.Ended()), failCanaries)
+		})
 	}
 }

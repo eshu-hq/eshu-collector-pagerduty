@@ -156,8 +156,6 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 		attribute.String("collector_kind", CollectorKind),
 	))
 	defer span.End()
-	metrics.setRecordContext(ctx)
-	defer metrics.clearRecordContext()
 	effectiveMaxResultBytes := DefaultMaxResultBytes
 	if timeout, ok := clampedDeadlineTimeout(startedAt, claim.Deadline); ok {
 		var cancel context.CancelFunc
@@ -170,7 +168,7 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 		if summary.MaxResultBytes <= 0 {
 			summary.MaxResultBytes = effectiveMaxResultBytes
 		}
-		metrics.ObserveClaim(summary)
+		metrics.observeClaim(ctx, summary)
 		summary.Metrics = metrics.Snapshot()
 		span.SetAttributes(
 			attribute.String("state", boundedLabelValue(string(result.State), "unknown")),
@@ -224,20 +222,34 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 		}
 		return time.Now()
 	}
-	onRequest := func(operation string, statusCode int) {
-		_, apiSpan := tracer.Start(ctx, "pagerduty.api", trace.WithAttributes(
+	// startRequest opens the pagerduty.api span before the HTTP exchange
+	// and closes it with the bounded status class (Error at 4xx/5xx or on a
+	// transport failure), so span durations cover the real provider call.
+	startRequest := func(reqCtx context.Context, operation string) (context.Context, func(int)) {
+		reqCtx, apiSpan := tracer.Start(reqCtx, "pagerduty.api", trace.WithAttributes(
 			attribute.String("operation", boundedLabelValue(operation, "unknown")),
-			attribute.String("status_class", statusCodeClass(statusCode)),
 		))
-		apiSpan.End()
-		metrics.ObserveAPIRequest(operation, statusCode)
+		return reqCtx, func(statusCode int) {
+			statusClass := statusCodeClass(statusCode)
+			apiSpan.SetAttributes(attribute.String("status_class", statusClass))
+			if statusCode <= 0 || statusCode >= 400 {
+				apiSpan.SetStatus(codes.Error, statusClass)
+			} else {
+				apiSpan.SetStatus(codes.Ok, "")
+			}
+			apiSpan.End()
+		}
+	}
+	onRequest := func(operation string, statusCode int) {
+		metrics.observeAPIRequest(ctx, operation, statusCode)
 	}
 	client, err := pagerduty.NewClient(pagerduty.ClientConfig{
-		BaseURL:   config.Target.APIBaseURL,
-		Token:     config.Token,
-		Client:    h.HTTPClient,
-		Now:       clientNow,
-		OnRequest: onRequest,
+		BaseURL:      config.Target.APIBaseURL,
+		Token:        config.Token,
+		Client:       h.HTTPClient,
+		Now:          clientNow,
+		OnRequest:    onRequest,
+		StartRequest: startRequest,
 	})
 	if err != nil {
 		return fail(FailureClassConfigInvalid, true, 0)

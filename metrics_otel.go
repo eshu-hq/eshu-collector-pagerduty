@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 	"go.opentelemetry.io/otel/attribute"
 	otelmetric "go.opentelemetry.io/otel/metric"
 )
@@ -33,14 +34,22 @@ type otelInstruments struct {
 // BindMeter creates the nine MetricsPrefix OTEL instruments on meter and
 // starts recording every Metrics observation on them in addition to the
 // legacy in-memory store. A nil meter is an error; a failed bind leaves the
-// Metrics recorder in legacy-only mode. Binding twice replaces the first
-// bind. The method is safe on a nil receiver.
+// Metrics recorder in legacy-only mode. Binding the same meter again is a
+// no-op (Handler binds per claim), so the nine instruments are created once
+// per meter; binding a different meter replaces the first bind. The method
+// is safe on a nil receiver.
 func (m *Metrics) BindMeter(meter otelmetric.Meter) error {
 	if m == nil {
 		return fmt.Errorf("collector: BindMeter on nil Metrics")
 	}
 	if meter == nil {
 		return fmt.Errorf("collector: BindMeter requires a non-nil Meter")
+	}
+	m.mu.Lock()
+	alreadyBound := m.hasOTEL && m.boundMeter == meter
+	m.mu.Unlock()
+	if alreadyBound {
+		return nil
 	}
 	instruments, err := newOTELInstruments(meter)
 	if err != nil {
@@ -49,29 +58,9 @@ func (m *Metrics) BindMeter(meter otelmetric.Meter) error {
 	m.mu.Lock()
 	m.otel = instruments
 	m.hasOTEL = true
+	m.boundMeter = meter
 	m.mu.Unlock()
 	return nil
-}
-
-// setRecordContext stores the context OTEL recordings are attributed to (the
-// per-claim span context in Handler.Handle).
-func (m *Metrics) setRecordContext(ctx context.Context) {
-	if m == nil {
-		return
-	}
-	m.mu.Lock()
-	m.recordCtx = ctx
-	m.mu.Unlock()
-}
-
-// clearRecordContext drops the per-claim recording context.
-func (m *Metrics) clearRecordContext() {
-	if m == nil {
-		return
-	}
-	m.mu.Lock()
-	m.recordCtx = nil
-	m.mu.Unlock()
 }
 
 func newOTELInstruments(meter otelmetric.Meter) (otelInstruments, error) {
@@ -82,7 +71,8 @@ func newOTELInstruments(meter otelmetric.Meter) (otelInstruments, error) {
 		return otelInstruments{}, fmt.Errorf("collector: create claims_total instrument: %w", err)
 	}
 	if out.claimDuration, err = meter.Float64Histogram(MetricsPrefix+"claim_duration_seconds",
-		otelmetric.WithDescription("Duration of handled PagerDuty claims in seconds."), otelmetric.WithUnit("s")); err != nil {
+		otelmetric.WithDescription("Duration of handled PagerDuty claims in seconds."), otelmetric.WithUnit("s"),
+		otelmetric.WithExplicitBucketBoundaries(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300)); err != nil {
 		return otelInstruments{}, fmt.Errorf("collector: create claim_duration_seconds instrument: %w", err)
 	}
 	if out.factsEmitted, err = meter.Int64Counter(MetricsPrefix+"facts_emitted_total",
@@ -110,23 +100,58 @@ func newOTELInstruments(meter otelmetric.Meter) (otelInstruments, error) {
 		return otelInstruments{}, fmt.Errorf("collector: create deadline_skips_total instrument: %w", err)
 	}
 	if out.resultBytesTotal, err = meter.Int64Histogram(MetricsPrefix+"result_bytes",
-		otelmetric.WithDescription("Encoded byte size of handled claim results."), otelmetric.WithUnit("By")); err != nil {
+		otelmetric.WithDescription("Encoded byte size of handled claim results."), otelmetric.WithUnit("By"),
+		otelmetric.WithExplicitBucketBoundaries(256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304)); err != nil {
 		return otelInstruments{}, fmt.Errorf("collector: create result_bytes instrument: %w", err)
 	}
 	return out, nil
 }
 
+// Closed-set label allowlists. state mirrors the SDK ResultState values,
+// status_class mirrors statusCodeClass, and kind mirrors FactKinds (the
+// manifest emitted facts). A value outside its set records as the fallback
+// token, so an unexpected value can never create a new series even when it
+// would pass the boundedLabelValue charset check.
+var (
+	allowedStateLabels = map[string]bool{
+		string(sdk.ResultComplete):  true,
+		string(sdk.ResultUnchanged): true,
+		string(sdk.ResultPartial):   true,
+		string(sdk.ResultRetryable): true,
+		string(sdk.ResultTerminal):  true,
+	}
+	allowedStatusClassLabels = map[string]bool{
+		"2xx": true, "429": true, "4xx": true, "5xx": true,
+		"transport_error": true, "other": true,
+	}
+	allowedKindLabels = func() map[string]bool {
+		allowed := make(map[string]bool, len(FactKinds()))
+		for _, kind := range FactKinds() {
+			allowed[kind] = true
+		}
+		return allowed
+	}()
+)
+
+// allowlistedLabelValue returns value when it is in allowed, else fallback.
+func allowlistedLabelValue(value, fallback string, allowed map[string]bool) string {
+	if allowed[value] {
+		return value
+	}
+	return fallback
+}
+
 func (i otelInstruments) recordAPIRequest(ctx context.Context, operation, statusClass string) {
 	i.apiRequests.Add(recordContext(ctx), 1, otelmetric.WithAttributes(
 		attribute.String("operation", boundedLabelValue(operation, "unknown")),
-		attribute.String("status_class", boundedLabelValue(statusClass, "other")),
+		attribute.String("status_class", allowlistedLabelValue(statusClass, "other", allowedStatusClassLabels)),
 	))
 }
 
 func (i otelInstruments) recordClaim(ctx context.Context, state, failureClass string, summary Summary) {
 	ctx = recordContext(ctx)
 	i.claimsTotal.Add(ctx, 1, otelmetric.WithAttributes(
-		attribute.String("state", boundedLabelValue(state, "unknown")),
+		attribute.String("state", allowlistedLabelValue(state, "unknown", allowedStateLabels)),
 		attribute.String("failure_class", boundedLabelValue(failureClass, "none")),
 	))
 	i.claimDuration.Record(ctx, float64(summary.DurationMS)/1000.0)
@@ -135,7 +160,7 @@ func (i otelInstruments) recordClaim(ctx context.Context, state, failureClass st
 			continue
 		}
 		i.factsEmitted.Add(ctx, int64(count), otelmetric.WithAttributes(
-			attribute.String("kind", boundedLabelValue(kind, "unknown")),
+			attribute.String("kind", allowlistedLabelValue(kind, "unknown", allowedKindLabels)),
 		))
 	}
 	if summary.PagesFetched > 0 {
