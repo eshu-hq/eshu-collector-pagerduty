@@ -14,11 +14,11 @@ import (
 )
 
 // wantReusableUses is the single source of truth for the pinned reusable:
-// the peeled commit of the eshu-hq/.github v2 tag. Tests that reason about
+// the peeled commit of the eshu-hq/.github v3 tag. Tests that reason about
 // reusable behavior (fail-loud scans, never-blocking gosec, inner timeouts)
 // derive from this pin, so a pin move fails them until the new body is
 // re-verified out-of-band.
-const wantReusableUses = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@4d01ab90baf5dd77c21cc1ee6bdf701332613449"
+const wantReusableUses = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055"
 
 // callerJobs are the only jobs the thin caller may define: path selection,
 // the reusable lane bodies, the two repo-specific caller jobs the reusable
@@ -56,7 +56,7 @@ var retiredGates = map[string]string{
 }
 
 // TestCIWorkflowIsThinCallerOfPinnedReusable keeps the lane bodies upstream:
-// the caller defines exactly its five jobs, go-ci calls the v2 reusable at
+// the caller defines exactly its five jobs, go-ci calls the v3 reusable at
 // the verified SHA with the tag as a trailing comment, and no retired inline
 // lane job survives.
 func TestCIWorkflowIsThinCallerOfPinnedReusable(t *testing.T) {
@@ -78,14 +78,14 @@ func TestCIWorkflowIsThinCallerOfPinnedReusable(t *testing.T) {
 		t.Fatal("ci.yml has no go-ci job")
 	}
 	if goCI.Uses != wantReusableUses {
-		t.Errorf("go-ci uses %q, want the pinned v2 reusable %q", goCI.Uses, wantReusableUses)
+		t.Errorf("go-ci uses %q, want the pinned v3 reusable %q", goCI.Uses, wantReusableUses)
 	}
 	raw, err := os.ReadFile(".github/workflows/ci.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), "uses: "+wantReusableUses+" # v2\n") {
-		t.Error("go-ci pin lacks the trailing '# v2' tag comment, want the SHA with the tag as a comment only")
+	if !strings.Contains(string(raw), "uses: "+wantReusableUses+" # v3\n") {
+		t.Error("go-ci pin lacks the trailing '# v3' tag comment, want the SHA with the tag as a comment only")
 	}
 	if !slices.Equal(goCI.Needs, []string{"changes"}) {
 		t.Errorf("go-ci needs %v, want [changes]", goCI.Needs)

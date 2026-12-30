@@ -43,16 +43,16 @@ the `lint` lane); split before approaching the limit.
 `.github/workflows/ci.yml` is a thin caller. Its `changes` job (always
 runs, every event) picks lanes by changed paths, then the `go-ci` job calls
 the shared `eshu-hq/.github` `go-collector-ci.yml` reusable, pinned by
-commit SHA (tag `v2` as a comment only), which holds the lane bodies:
+commit SHA (tag `v3` as a comment only), which holds the lane bodies:
 `lint`, `test`, `race`, `boundary`, `shell`, `image`, `govulncheck`,
-`gosec`, and `actionlint`. Their check runs nest as `go-ci / <lane>`. The
+`gosec`, `actionlint`, and `docs-check` (`docs-check` runs on every PR, including docs-only ones). Their check runs nest as `go-ci / <lane>`. The
 tool versions (golangci-lint, govulncheck, gosec, actionlint) and the
 coverage floor are inputs on the `go-ci` call; bump them there, and keep the
 floor equal to `COVERAGE_FLOOR` in the `Makefile`
 (`TestCoverageFloorParity` enforces it). `ci_reusable_test.go` freezes the
 caller shape, the pin, and every run gate.
 
-Docs-only PRs run no lane. Go changes (including `testdata/**` and
+Docs-only PRs run `docs-check` only. Go changes (including `testdata/**` and
 `manifest.yaml`, which are compiled or embedded) run
 `lint`/`test`/`race`/`boundary`/`image` (the Dockerfile builds the binary
 from them) plus `gosec`. Fixture files tests read run `test` only.
