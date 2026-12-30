@@ -12,9 +12,60 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
+
+// TestNewClientSetsDefaultHTTPTimeout pins that NewClient configures a default
+// *http.Client with an explicit 30s timeout when Config.Client is nil.
+func TestNewClientSetsDefaultHTTPTimeout(t *testing.T) {
+	t.Parallel()
+
+	client, err := NewClient(ClientConfig{Token: "SYNTHETIC-TOKEN"})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	httpClient, ok := client.client.(*http.Client)
+	if !ok {
+		t.Fatalf("default client type = %T, want *http.Client", client.client)
+	}
+	if httpClient.Timeout != 30*time.Second {
+		t.Fatalf("default *http.Client.Timeout = %v, want %v", httpClient.Timeout, 30*time.Second)
+	}
+}
+
+// TestNewClientPassesExplicitDefaultHTTPTimeout pins that NewClient passes an
+// explicit 30s timeout to transport.NoRedirectHTTPClient rather than relying on
+// the transport's zero-value fallback. Not parallel because it swaps the
+// package-level default-client constructor seam.
+func TestNewClientPassesExplicitDefaultHTTPTimeout(t *testing.T) {
+	orig := newDefaultHTTPClient
+	t.Cleanup(func() { newDefaultHTTPClient = orig })
+
+	var gotTimeout time.Duration
+	called := false
+	stub := &http.Client{Timeout: 30 * time.Second}
+	newDefaultHTTPClient = func(timeout time.Duration) *http.Client {
+		called = true
+		gotTimeout = timeout
+		return stub
+	}
+
+	client, err := NewClient(ClientConfig{Token: "SYNTHETIC-TOKEN"})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	if !called {
+		t.Fatal("newDefaultHTTPClient was not called when ClientConfig.Client is nil")
+	}
+	if gotTimeout != 30*time.Second {
+		t.Fatalf("newDefaultHTTPClient timeout = %v, want %v", gotTimeout, 30*time.Second)
+	}
+	if client.client != stub {
+		t.Fatal("NewClient did not wire the client returned by newDefaultHTTPClient")
+	}
+}
 
 // TestClientRefusesRedirectsThroughSharedTransport proves the default client
 // (transport.NoRedirectHTTPClient) never sends a second request to the
