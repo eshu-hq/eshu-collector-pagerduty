@@ -31,6 +31,10 @@ const incidentSortByNewestFirst = "created_at:desc"
 // defaultHTTPTimeout bounds every PagerDuty API request on the default client.
 const defaultHTTPTimeout = 30 * time.Second
 
+// newDefaultHTTPClient builds the default HTTP client for NewClient; tests may
+// swap it to verify the explicit timeout passed to transport.NoRedirectHTTPClient.
+var newDefaultHTTPClient = transport.NoRedirectHTTPClient
+
 // maxResponseBytes bounds one decoded PagerDuty response body (16 MiB).
 const maxResponseBytes int64 = 16 << 20
 
@@ -104,7 +108,7 @@ func NewClient(config ClientConfig) (*Client, error) {
 	}
 	client := config.Client
 	if client == nil {
-		client = transport.NoRedirectHTTPClient(defaultHTTPTimeout)
+		client = newDefaultHTTPClient(defaultHTTPTimeout)
 	}
 	return &Client{
 		baseURL:      baseURL,

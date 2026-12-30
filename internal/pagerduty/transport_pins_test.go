@@ -22,9 +22,6 @@ import (
 func TestNewClientSetsDefaultHTTPTimeout(t *testing.T) {
 	t.Parallel()
 
-	if defaultHTTPTimeout != 30*time.Second {
-		t.Fatalf("defaultHTTPTimeout = %v, want %v", defaultHTTPTimeout, 30*time.Second)
-	}
 	client, err := NewClient(ClientConfig{Token: "SYNTHETIC-TOKEN"})
 	if err != nil {
 		t.Fatalf("NewClient() error = %v", err)
@@ -35,6 +32,38 @@ func TestNewClientSetsDefaultHTTPTimeout(t *testing.T) {
 	}
 	if httpClient.Timeout != 30*time.Second {
 		t.Fatalf("default *http.Client.Timeout = %v, want %v", httpClient.Timeout, 30*time.Second)
+	}
+}
+
+// TestNewClientPassesExplicitDefaultHTTPTimeout pins that NewClient passes an
+// explicit 30s timeout to transport.NoRedirectHTTPClient rather than relying on
+// the transport's zero-value fallback. Not parallel because it swaps the
+// package-level default-client constructor seam.
+func TestNewClientPassesExplicitDefaultHTTPTimeout(t *testing.T) {
+	orig := newDefaultHTTPClient
+	t.Cleanup(func() { newDefaultHTTPClient = orig })
+
+	var gotTimeout time.Duration
+	called := false
+	stub := &http.Client{Timeout: 30 * time.Second}
+	newDefaultHTTPClient = func(timeout time.Duration) *http.Client {
+		called = true
+		gotTimeout = timeout
+		return stub
+	}
+
+	client, err := NewClient(ClientConfig{Token: "SYNTHETIC-TOKEN"})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	if !called {
+		t.Fatal("newDefaultHTTPClient was not called when ClientConfig.Client is nil")
+	}
+	if gotTimeout != 30*time.Second {
+		t.Fatalf("newDefaultHTTPClient timeout = %v, want %v", gotTimeout, 30*time.Second)
+	}
+	if client.client != stub {
+		t.Fatal("NewClient did not wire the client returned by newDefaultHTTPClient")
 	}
 }
 
