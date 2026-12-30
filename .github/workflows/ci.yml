@@ -1,7 +1,7 @@
 # CI gates for eshu-collector-pagerduty (org gate contract).
 #
 # Thin caller over the shared lane bodies in
-# eshu-hq/.github/.github/workflows/go-collector-ci.yml (v2, pinned by
+# eshu-hq/.github/.github/workflows/go-collector-ci.yml (v3, pinned by
 # commit SHA below, tag only as a trailing comment). This file holds the
 # paths-filter `changes` job, the `go-ci` call with this repo's run-gate
 # wiring, the two caller-side jobs the reusable cannot own (scheduled
@@ -9,13 +9,13 @@
 # aggregator. ci-complete is the ONLY context the main ruleset requires: it
 # fails if a needed lane failed and passes when lanes were legitimately
 # skipped (docs-only PRs). Lane names inside the reusable are unchanged
-# (lint, test, race, boundary, shell, image, govulncheck, gosec, actionlint);
+# (lint, test, race, boundary, shell, image, govulncheck, gosec, actionlint, docs-check);
 # their check runs nest as `go-ci / <lane>`, which is why only the
 # top-level ci-complete may ever be required.
 #
 # Path selection happens once, in `changes` (dorny/paths-filter), on every
 # event. A PR only pays for lanes its paths can affect:
-#   docs only (**/*.md, LICENSE*) .... no lanes, ci-complete succeeds
+#   docs only (**/*.md, LICENSE*) .... docs-check only, ci-complete succeeds
 #   Go sources (**/*.go) ............. lint, test, race, boundary (+ coverage),
 #                                      image, gosec
 #   fixtures (**/*.json|yaml|yml,
@@ -64,7 +64,7 @@
 #   dorny/paths-filter v4                ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
 #   actions/download-artifact v7         37930b1c2abaa49bbe596cd826c3c89aef350131
 #   github/codeql-action/upload-sarif v4.39.5 915412ff23e8b7659517e607487dbeae018f2934
-#   eshu-hq/.github v2                   4d01ab90baf5dd77c21cc1ee6bdf701332613449
+#   eshu-hq/.github v3                   84ec542767d3c917279e78f09f7a8b15092ce055
 # Go tools (passed as reusable inputs so the move neither downgrades nor
 # silently upgrades a scanner; Dependabot cannot see them, bump deliberately):
 #   golangci-lint v2.13.0, govulncheck v1.9.0, gosec v2.30.0 (the reusable
@@ -200,13 +200,13 @@ jobs:
               # CI configuration: workflow files plus the Dependabot config
               # (no test reads it, so it is not fixtures-class, and the
               # misc catch-all negates **/*.yml — without this entry a
-              # Dependabot-config PR would run no lane at all).
+              # Dependabot-config PR would run docs-check only).
               - '.github/workflows/**'
               - '.github/dependabot.yml'
             misc:
               # Fail closed per the epic: anything not classified above runs
               # lint+test+race+boundary. Docs stay negated so docs-only PRs
-              # keep skipping every lane; every classified pattern is negated
+              # keep skipping every gated lane (docs-check still runs); every classified pattern is negated
               # too so narrow lanes (fixtures/shell/image) keep their shape.
               - '**'
               - '!**/*.md'
@@ -234,7 +234,7 @@ jobs:
     # gosec 30, shell/actionlint 5).
     permissions:
       contents: read
-    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@4d01ab90baf5dd77c21cc1ee6bdf701332613449 # v2
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055 # v3
     with:
       module: pagerduty
       go-version-file: go.mod
