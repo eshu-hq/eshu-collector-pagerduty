@@ -249,6 +249,49 @@ func mustFixtureResult(t *testing.T) sdk.Result {
 	return result
 }
 
+// mustAllKindFixtureResults replays the synthetic accounts needed to emit every
+// fact kind declared in manifest.yaml (including coverage warnings from the
+// allowlisted partial run) through httptest.Server -> Handler.Handle.
+func mustAllKindFixtureResults(t *testing.T) []sdk.Result {
+	t.Helper()
+	complete := mustFixtureResult(t)
+	partial, summary, _ := runFixture(t, "allowed-services", map[string]any{
+		"config_validation_enabled": true,
+		"allowed_service_ids":       []string{"PSVC1", "PSVC403", "PSVC404"},
+	})
+	if partial.State != sdk.ResultPartial {
+		t.Fatalf("allowed-services fixture state = %q (failure class %q), want partial", partial.State, summary.FailureClass)
+	}
+	return []sdk.Result{complete, partial}
+}
+
+// coreFactContextForManifest builds a trusted CoreFactContext covering every
+// declared fact kind for manifest.Metadata.ID@Version under the given reducer
+// phase, mirroring what the host derives from live producer grants.
+func coreFactContextForManifest(manifest conformance.Manifest, phase string) *conformance.CoreFactContext {
+	facts := make([]conformance.CoreFactAuthorization, 0, len(manifest.Spec.EmittedFacts))
+	for _, family := range manifest.Spec.EmittedFacts {
+		emissions := make([]conformance.CoreFactEmission, 0, len(manifest.Spec.CollectorKinds))
+		for _, collectorKind := range manifest.Spec.CollectorKinds {
+			emissions = append(emissions, conformance.CoreFactEmission{
+				CollectorKind:  collectorKind,
+				SchemaVersions: append([]string(nil), family.SchemaVersions...),
+			})
+		}
+		facts = append(facts, conformance.CoreFactAuthorization{
+			Kind:             family.Kind,
+			Emissions:        emissions,
+			ReducerPhases:    []string{phase},
+			PayloadSchemaRef: family.PayloadSchemaRef,
+		})
+	}
+	return &conformance.CoreFactContext{
+		ComponentID:      manifest.Metadata.ID,
+		ComponentVersion: manifest.Metadata.Version,
+		Facts:            facts,
+	}
+}
+
 // payloadSchemas resolves the manifest's payloadSchemaRef entries from the
 // pinned fixture pack, exactly as the host does before it accepts a result.
 func payloadSchemas(t *testing.T, manifest conformance.Manifest) map[string]json.RawMessage {

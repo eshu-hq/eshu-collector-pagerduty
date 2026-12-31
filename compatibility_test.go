@@ -11,12 +11,13 @@ import (
 	"github.com/eshu-hq/eshu-sdk/collector/conformance"
 )
 
-// supportedCoreRange is the manifest compatibleCore this scaffold pins,
-// matching the sdk-compatibility row for SDK v0.5.0.
+// supportedCoreRange is the manifest compatibleCore this collector pins,
+// matching the sdk-compatibility row for SDK v0.6.0.
 const supportedCoreRange = ">=0.0.5 <0.2.0"
 
-// TestCompatibilityMatrixSupportedPair proves the pinned SDK v0.5.0 protocol
-// and manifest range pass conformance together.
+// TestCompatibilityMatrixSupportedPair proves the pinned SDK v0.6.0 protocol,
+// manifest range, and payload schemas pass conformance end to end across all
+// ten declared fact kinds emitted through httptest.Server -> Handler.Handle.
 func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 	t.Parallel()
 
@@ -30,10 +31,168 @@ func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 	if hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.0") {
 		t.Fatalf("pinned range %q must cover supported core 0.1.0", manifest.Spec.CompatibleCore)
 	}
-	result := mustFixtureResult(t)
-	report := conformance.Run(conformance.Request{Manifest: manifest, Fixtures: []sdk.Result{result}, Mode: conformance.ModeFixture, PayloadSchemas: payloadSchemas(t, manifest)})
+	fixtures := mustAllKindFixtureResults(t)
+	observed := map[string]int{}
+	for _, result := range fixtures {
+		for _, fact := range result.Facts {
+			observed[fact.Kind]++
+		}
+	}
+	for _, family := range manifest.Spec.EmittedFacts {
+		if observed[family.Kind] == 0 {
+			t.Errorf("declared fact kind %q was not emitted by any conformance fixture", family.Kind)
+		}
+	}
+	report := conformance.Run(conformance.Request{
+		Manifest:       manifest,
+		Fixtures:       fixtures,
+		Mode:           conformance.ModeFixture,
+		PayloadSchemas: payloadSchemas(t, manifest),
+	})
 	if !report.OK() {
 		t.Fatalf("supported pair findings = %#v, want passed", report.Findings)
+	}
+	if !report.Summary.IdempotentReemissionChecked {
+		t.Fatal("IdempotentReemissionChecked = false, want true")
+	}
+}
+
+// TestCompatibilityMatrixRejectsInvalidPayloadSchema proves conformance fails
+// closed with payload_schema_invalid when a fixture fact violates its pinned
+// JSON Schema (missing required field or wrong field type).
+func TestCompatibilityMatrixRejectsInvalidPayloadSchema(t *testing.T) {
+	t.Parallel()
+
+	manifest := loadManifestForMatrix(t)
+	schemas := payloadSchemas(t, manifest)
+
+	cases := []struct {
+		name   string
+		mutate func(payload map[string]any)
+	}{
+		{
+			name: "missing required field",
+			mutate: func(payload map[string]any) {
+				delete(payload, "provider_incident_id")
+			},
+		},
+		{
+			name: "wrong field type",
+			mutate: func(payload map[string]any) {
+				payload["alert_count"] = "not-an-integer"
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			fixture := mustFixtureResult(t)
+			facts := append([]sdk.Fact(nil), fixture.Facts...)
+			mutated := false
+			for i, fact := range facts {
+				if fact.Kind != "incident.record" {
+					continue
+				}
+				payload := make(map[string]any, len(fact.Payload))
+				for k, v := range fact.Payload {
+					payload[k] = v
+				}
+				tc.mutate(payload)
+				fact.Payload = payload
+				facts[i] = fact
+				mutated = true
+				break
+			}
+			if !mutated {
+				t.Fatal("fixture emitted no incident.record fact to mutate")
+			}
+			fixture.Facts = facts
+
+			report := conformance.Run(conformance.Request{
+				Manifest:       manifest,
+				Fixtures:       []sdk.Result{fixture},
+				Mode:           conformance.ModeFixture,
+				PayloadSchemas: schemas,
+			})
+			if report.OK() {
+				t.Fatalf("%s: report OK = true, want failed", tc.name)
+			}
+			if !hasFinding(report, conformance.FindingPayloadSchemaInvalid) {
+				t.Fatalf("%s: findings = %#v, want %q", tc.name, report.Findings, conformance.FindingPayloadSchemaInvalid)
+			}
+		})
+	}
+}
+
+// TestCompatibilityMatrixEnforcesReservedCoreFactGrants proves that when the
+// host supplies ReservedFactKinds covering this collector's ten core kinds,
+// conformance fails closed without trusted CoreFacts authorization, passes when
+// every reserved kind has matching trusted coverage, and fails closed if any
+// reserved kind loses coverage.
+func TestCompatibilityMatrixEnforcesReservedCoreFactGrants(t *testing.T) {
+	t.Parallel()
+
+	manifest := loadManifestForMatrix(t)
+	fixtures := mustAllKindFixtureResults(t)
+	schemas := payloadSchemas(t, manifest)
+	reserved := FactKinds()
+
+	ungranted := conformance.Run(conformance.Request{
+		Manifest:          manifest,
+		Fixtures:          fixtures,
+		Mode:              conformance.ModeFixture,
+		ReservedFactKinds: reserved,
+		PayloadSchemas:    schemas,
+	})
+	if ungranted.OK() {
+		t.Fatal("reserved kinds without CoreFacts: report OK = true, want failed")
+	}
+	if !hasFinding(ungranted, conformance.FindingManifestInvalid) {
+		t.Fatalf("reserved kinds without CoreFacts: findings = %#v, want %q", ungranted.Findings, conformance.FindingManifestInvalid)
+	}
+
+	// CoreFacts requires every trusted authorization to name at least one
+	// reducer phase and checks that those phases match the manifest's declared
+	// consumer contract; manifest.yaml deliberately omits reducer phases
+	// (enforced by manifest_test.go), so verify positive trusted-grant matching
+	// against an in-memory copy with a test reducer phase.
+	const testReducerPhase = "incident_routing"
+	withPhase := loadManifestForMatrix(t)
+	withPhase.Spec.ConsumerContracts.Reducer.Phases = []string{testReducerPhase}
+	coreFacts := coreFactContextForManifest(withPhase, testReducerPhase)
+
+	granted := conformance.Run(conformance.Request{
+		CoreFacts:         coreFacts,
+		Manifest:          withPhase,
+		Fixtures:          fixtures,
+		Mode:              conformance.ModeFixture,
+		ReservedFactKinds: reserved,
+		PayloadSchemas:    schemas,
+	})
+	if !granted.OK() {
+		t.Fatalf("reserved kinds with CoreFacts: findings = %#v, want passed", granted.Findings)
+	}
+	if !granted.Summary.IdempotentReemissionChecked {
+		t.Fatal("reserved kinds with CoreFacts: IdempotentReemissionChecked = false, want true")
+	}
+
+	partialCore := coreFactContextForManifest(withPhase, testReducerPhase)
+	partialCore.Facts = partialCore.Facts[:len(partialCore.Facts)-1]
+	missingOne := conformance.Run(conformance.Request{
+		CoreFacts:         partialCore,
+		Manifest:          withPhase,
+		Fixtures:          fixtures,
+		Mode:              conformance.ModeFixture,
+		ReservedFactKinds: reserved,
+		PayloadSchemas:    schemas,
+	})
+	if missingOne.OK() {
+		t.Fatal("missing one reserved kind authorization: report OK = true, want failed")
+	}
+	if !hasFinding(missingOne, conformance.FindingManifestInvalid) {
+		t.Fatalf("missing one reserved kind authorization: findings = %#v, want %q", missingOne.Findings, conformance.FindingManifestInvalid)
 	}
 }
 

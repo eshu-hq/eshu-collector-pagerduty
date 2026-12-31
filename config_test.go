@@ -28,7 +28,7 @@ func withConfig(overrides map[string]any) map[string]any {
 }
 
 // TestParseConfigDefaultsAndMapping proves the minimal config resolves the
-// in-tree defaults and the full config maps every in-tree target field.
+// default values and the full config maps every target field.
 func TestParseConfigDefaultsAndMapping(t *testing.T) {
 	t.Parallel()
 
@@ -62,8 +62,8 @@ func TestParseConfigDefaultsAndMapping(t *testing.T) {
 	if target.ScopeID != "s1" || target.AccountID != "a1" || target.APIBaseURL != "https://api.example.invalid" {
 		t.Fatalf("identity = %+v", target)
 	}
-	// The in-tree command maps SourceURI from the raw api_base_url when
-	// source_uri is blank, trailing slash included.
+	// SourceURI falls back to the raw api_base_url when source_uri is blank,
+	// trailing slash included.
 	if target.SourceURI != "https://api.example.invalid/" {
 		t.Fatalf("SourceURI = %q, want the raw api_base_url", target.SourceURI)
 	}
@@ -149,7 +149,8 @@ func TestParseConfigAcceptsFalseEmptySuccessor(t *testing.T) {
 	}
 }
 
-// TestParseLookbackNonPositiveSelectsDefault mirrors the in-tree rule.
+// TestParseLookbackNonPositiveSelectsDefault proves non-positive lookbacks
+// select the default.
 func TestParseLookbackNonPositiveSelectsDefault(t *testing.T) {
 	t.Parallel()
 

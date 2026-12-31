@@ -55,6 +55,15 @@ Authorization: Token token=<api-token>
 
 See [docs/reference/configuration.md](docs/reference/configuration.md) for the full read-only endpoint list and permission degradation rules.
 
+## Environment variables
+
+| Variable | Purpose |
+| --- | --- |
+| *(named by `config.token_env`, e.g. `ESHU_PAGERDUTY_API_TOKEN`)* | Read-only PagerDuty REST API v2 token (required at claim time; never logged, traced, or emitted). |
+| `COLLECTOR_IMAGE_REF` | Digest-pinned OCI image reference (`repo@sha256:<64 hex>`) stamped into `manifest.yaml` by `collector seed` when `--image-ref` is omitted. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_INSECURE` | Optional OTLP span export settings (`grpc` default or `http/protobuf`; metric deltas always travel in `Result.Telemetry`). |
+| `TRACEPARENT`, `TRACESTATE` | W3C Trace Context fallback when the host Request carries no `trace_context`. |
+
 ## Docs
 
 | Question on your mind | Page |
@@ -83,7 +92,7 @@ Manifest version is `0.2.0` for collector kind `pagerduty`. Exact SDK pins and t
 
 ## Developing
 
-Run `make ci` before pushing. Details are in [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/guides/operations.md](docs/guides/operations.md).
+Run `make ci` before pushing, and run `go test -v -count=1 -run TestProducerFixtureConformance ./...` to verify the committed producer fixture and digest pin against live loopback collection. Details are in [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/guides/operations.md](docs/guides/operations.md).
 
 ## Contributing, security, license
 

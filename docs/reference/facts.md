@@ -25,8 +25,8 @@ Exact pins from [go.mod](../../go.mod), with no `replace` directives:
 
 | Module | Pin |
 | --- | --- |
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.5.0` |
-| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.2.0` |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.6.1-0.20261231031356-9fb3a9305f32` |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.4.0` |
 | `github.com/eshu-hq/eshu-sdk/otel` | `v0.1.0` |
 | `github.com/eshu-hq/eshu-sdk/runtimecontract` | `v0.5.0` |
 | `go.opentelemetry.io/otel` | `v1.48.0` |

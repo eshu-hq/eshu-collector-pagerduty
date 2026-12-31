@@ -3,7 +3,7 @@
 # explicitly opted in so the set is grep-able from this file;
 # `default: none` keeps a vendor default from silently adding a linter
 # the org has not signed off on. No baselines, no new-from-rev: lint
-# runs on the whole repo and existing findings are fixed under the epic.
+# runs on the whole repo and existing findings are fixed directly.
 version: "2"
 
 linters:
@@ -16,7 +16,7 @@ linters:
     - errcheck
   # `gosimple` is intentionally absent from enable: golangci-lint v2 folded
   # its checks into `staticcheck`, and v2.13.0 rejects `gosimple` as an
-  # unknown linter. The staticcheck entry above is that coverage (epic #9).
+  # unknown linter. The staticcheck entry above provides that coverage.
 
 formatters:
   enable:

@@ -14,7 +14,7 @@ import (
 
 // mergeContractPayload adds the typed-contract encoding of a payload to the
 // hand-built payload without overwriting keys the hand-built payload already
-// set. It matches the in-tree merge so payload bytes stay identical.
+// set.
 func mergeContractPayload(payload map[string]any, encode func() (map[string]any, error)) error {
 	encoded, err := encode()
 	if err != nil {
