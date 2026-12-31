@@ -3,7 +3,7 @@ module github.com/eshu-hq/eshu-collector-pagerduty
 go 1.26.12
 
 require (
-	github.com/eshu-hq/eshu-sdk/collector v0.6.1-0.20261231031356-9fb3a9305f32
+	github.com/eshu-hq/eshu-sdk/collector v0.6.1
 	github.com/eshu-hq/eshu-sdk/factschema v0.4.0
 	github.com/eshu-hq/eshu-sdk/otel v0.1.0
 	go.opentelemetry.io/otel v1.48.0
@@ -17,7 +17,7 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/eshu-hq/eshu-sdk/runtimecontract v0.5.0 // indirect
+	github.com/eshu-hq/eshu-sdk/runtimecontract v0.6.1 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect

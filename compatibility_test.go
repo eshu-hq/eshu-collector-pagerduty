@@ -12,10 +12,10 @@ import (
 )
 
 // supportedCoreRange is the manifest compatibleCore this collector pins,
-// matching the sdk-compatibility row for SDK v0.6.0.
+// matching the sdk-compatibility row for SDK v0.6.1.
 const supportedCoreRange = ">=0.0.5 <0.2.0"
 
-// TestCompatibilityMatrixSupportedPair proves the pinned SDK v0.6.0 protocol,
+// TestCompatibilityMatrixSupportedPair proves the pinned SDK v0.6.1 protocol,
 // manifest range, and payload schemas pass conformance end to end across all
 // ten declared fact kinds emitted through httptest.Server -> Handler.Handle.
 func TestCompatibilityMatrixSupportedPair(t *testing.T) {
