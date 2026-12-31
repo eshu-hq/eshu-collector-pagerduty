@@ -75,7 +75,7 @@ type configError struct {
 func (e configError) Error() string { return e.msg }
 
 // rawConfig is the activation config as it appears under `config:` in the
-// activation file. Field names mirror the in-tree collector's target JSON.
+// activation file.
 type rawConfig struct {
 	Provider                string   `json:"provider"`
 	ScopeID                 string   `json:"scope_id"`

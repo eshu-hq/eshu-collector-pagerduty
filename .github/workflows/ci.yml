@@ -204,7 +204,7 @@ jobs:
               - '.github/workflows/**'
               - '.github/dependabot.yml'
             misc:
-              # Fail closed per the epic: anything not classified above runs
+              # Fail closed: anything not classified above runs
               # lint+test+race+boundary. Docs stay negated so docs-only PRs
               # keep skipping every gated lane (docs-check still runs); every classified pattern is negated
               # too so narrow lanes (fixtures/shell/image) keep their shape.

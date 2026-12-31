@@ -14,8 +14,7 @@ const (
 	defaultMaxPaginationPages   = 10
 	defaultMaxPaginationRecords = 1000
 	// MaxPaginationRecordsBound is the configuration-time ceiling for
-	// TargetConfig.PaginationMaxRecords. It mirrors the in-tree ceiling in
-	// eshu-hq/eshu (maxPagerDutyPaginationRecords).
+	// TargetConfig.PaginationMaxRecords.
 	MaxPaginationRecordsBound = 5000
 	// pagerDutyMaxPageSize is PagerDuty's per-request page ceiling (the
 	// provider clamps a larger `limit` to this). When a target sets no explicit

@@ -21,6 +21,7 @@ Choose your scope ID carefully and keep it stable. Scope IDs sit inside stable f
 | `config_validation_enabled` | Set to `true` to read live technical and business services, integrations with resolved vendor names, escalation policies, schedules with current on-calls, teams, and service dependencies across the account. |
 | `config_resource_limit` | Page size for configuration/routing reads (`0` to `100`; defaults to `100` when config or allowlisted service reads are enabled). |
 | `max_result_bytes` | Above this many encoded bytes the claim fails terminal with `result_too_large`. Default and example: `3500000` (ceiling `64 MiB`). Raise `process.stdout_limit_bytes` alongside it. Also honors `limits.maxResultBytes` from the host-injected `limits` stanza when `max_result_bytes` is `0`. |
+| `limits` | Optional host-injected limits stanza accepted verbatim from the activation envelope. Subkeys: `maxResultBytes` (honored as the encoded-result byte limit when top-level `max_result_bytes` is `0`; ceiling `64 MiB`), `maxRecordsPerClaim` (accepted and enforced by the host), `maxPayloadBytes` (accepted and enforced by the host), and `claimTimeoutSeconds` (accepted and enforced by the host; claim execution honors `claim.deadline`). |
 | `allow_empty_successor` | Parsed but unsupported. Setting it to `true` fails closed with `unsupported_option` (see known limits in [operations.md](../guides/operations.md)). |
 
 ## Provider authentication and minimum read-only access

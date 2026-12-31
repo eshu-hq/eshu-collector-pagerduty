@@ -16,8 +16,8 @@ const (
 	// CollectorKind is the collector family the host routes claims by. A
 	// producer grant's scope is this collector kind.
 	CollectorKind = "pagerduty"
-	// SourceSystem is the source system the activation declares and the
-	// in-tree collector uses.
+	// SourceSystem is the source system the activation declares for PagerDuty
+	// claims.
 	SourceSystem = "pagerduty"
 	// ScopeKind is the scope kind the activation declares for a PagerDuty
 	// account.

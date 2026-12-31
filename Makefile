@@ -3,7 +3,7 @@
 # this target is the fast local floor before push.
 #
 # The coverage floor is a percentage of statements and may only rise as
-# tests land. The finish line is 90%.
+# tests land (currently 90.8%, mirrored in .github/workflows/ci.yml).
 
 GOLANGCI_VERSION ?= 2.13.0
 ACTIONLINT_VERSION ?= 1.7.12

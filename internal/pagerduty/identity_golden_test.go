@@ -10,12 +10,9 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema/identity"
 )
 
-// goldenDigests are the persisted-identity digests the in-tree facts.StableID
-// in eshu-hq/eshu produces. "documentation section", "aws resource", and
-// "empty identity" are the independently derived digests the in-tree
-// derivation-bytes test asserts; the rest are identities this collector
-// derives. The ids are persisted graph identity, so drift in the shared
-// identity.StableID would orphan nodes written under the old id.
+// goldenDigests pin the persisted-identity digests produced by the shared
+// factschema identity.StableID helper. The ids are persisted graph identity,
+// so drift in identity.StableID would orphan nodes written under the old id.
 var goldenDigests = map[string]string{
 	"documentation section": "c02b58aad94108e01009dae9e17f789aa644aafa58d28780cbc803aa3d3da6fc",
 	"aws resource":          "0d30a784e7a8eeefa058bc98a048eb56659409ad2cf2bc18284c2da969548301",
@@ -72,9 +69,9 @@ func goldenInputs() map[string]struct {
 	}
 }
 
-// TestSharedStableIDMatchesInTreeGoldens pins the published identity.StableID
+// TestSharedStableIDMatchesGoldens pins the published identity.StableID
 // to every golden digest above.
-func TestSharedStableIDMatchesInTreeGoldens(t *testing.T) {
+func TestSharedStableIDMatchesGoldens(t *testing.T) {
 	t.Parallel()
 
 	inputs := goldenInputs()

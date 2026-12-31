@@ -58,10 +58,10 @@ func safeSourceURI(raw string) string {
 }
 
 // sensitiveQueryKey reports whether a query key may carry a credential,
-// webhook/session secret, or personal contact detail. The explicit list
-// extends the in-tree list; the SDK predicate is added so a URI this package
-// emits can never fail the SDK result validator's own query-key rule (a
-// failure there would terminal-fail the whole claim).
+// webhook/session secret, or personal contact detail. Combining the explicit
+// list with the SDK predicate ensures a URI this package emits never fails the
+// SDK result validator's own query-key rule (a failure there would
+// terminal-fail the whole claim).
 func sensitiveQueryKey(key string) bool {
 	switch strings.ToLower(strings.TrimSpace(key)) {
 	case "access_token", "api_key", "apikey", "auth", "authorization", "bearer",

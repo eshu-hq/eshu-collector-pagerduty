@@ -19,8 +19,7 @@ import (
 // never covers the raw provider body, fact-level observation time, or any
 // host-owned identity, so identical PagerDuty state at a later tick shares the
 // hint and the store skips the duplicate. Entries are JSON-encoded before
-// sorting, so the hint does not depend on emission order. The algorithm is the
-// in-tree freshnessHint, kept byte-identical.
+// sorting, so the hint does not depend on emission order.
 func FreshnessHint(facts []sdk.Fact) string {
 	encoded := make([]string, 0, len(facts))
 	for _, fact := range facts {

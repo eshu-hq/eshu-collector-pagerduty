@@ -1,5 +1,5 @@
 {
-  "description": "Parity cases replayed through both the in-tree collector and this collector. Config keys are the activation config keys; api_base_url is always the fixture server.",
+  "description": "Golden regression cases replayed through this collector. Config keys are the activation config keys; api_base_url is always the fixture server.",
   "now": "2026-10-20T12:00:00Z",
   "scope_id": "pagerduty:account:synthetic-1",
   "scope_kind": "pagerduty_account",

@@ -20,8 +20,8 @@ import (
 
 var updateGolden = flag.Bool("update-golden", false, "rewrite testdata/golden from the handler output")
 
-// parityCases is testdata/parity/cases.json: the scenarios replayed through
-// both the in-tree collector (to produce testdata/golden) and this collector.
+// parityCases is testdata/parity/cases.json: the golden regression scenarios
+// replayed through this collector.
 type parityCases struct {
 	Now             string `json:"now"`
 	ScopeID         string `json:"scope_id"`
@@ -51,8 +51,8 @@ func loadParityCases(t *testing.T) parityCases {
 	return cases
 }
 
-// goldenDoc is one testdata/golden/<case>.json produced by the in-tree
-// collector (see testdata/README.md).
+// goldenDoc is one testdata/golden/<case>.json golden fixture
+// (see testdata/README.md).
 type goldenDoc struct {
 	Case  string `json:"case"`
 	Scope struct {
@@ -82,15 +82,14 @@ type goldenFact struct {
 	Payload          map[string]any `json:"payload"`
 }
 
-// TestParityWithInTreeCollector replays every parity case through this
-// collector and compares kind, stable key, schema version, source confidence,
-// observation time, payload (JSON-normalized), source reference, scope, and
-// generation semantics against the golden output the in-tree collector
-// produced from the same recorded API responses.
+// TestParityWithGoldenFixtures replays every golden regression case through
+// this collector and compares kind, stable key, schema version, source
+// confidence, observation time, payload (JSON-normalized), source reference,
+// scope, and generation semantics against the committed golden output.
 //
 // FactID is not compared: the host derives it in its own namespace
 // (CollectorExtensionFact), so it differs by construction.
-func TestParityWithInTreeCollector(t *testing.T) {
+func TestParityWithGoldenFixtures(t *testing.T) {
 	cases := loadParityCases(t)
 	now, err := time.Parse(time.RFC3339, cases.Now)
 	if err != nil {
@@ -163,9 +162,8 @@ func TestParityWithInTreeCollector(t *testing.T) {
 				t.Fatalf("golden %s expects trusted_deletion/unchanged; the parity cases never set them", test.Name)
 			}
 
-			// Documented difference: the in-tree collector always completes a
-			// generation and only counts warnings in a metric; this collector
-			// reports a partial Result when any coverage warning was emitted.
+			// This collector reports a partial Result whenever any coverage
+			// warning was emitted.
 			hasWarning := false
 			for _, fact := range golden.Facts {
 				if fact.Kind == "incident_routing.coverage_warning" {

@@ -286,12 +286,12 @@ func TestDependabotConfigSelectsWorkflowLanes(t *testing.T) {
 }
 
 // TestOrgLintSetMatchesContract proves .golangci.yml carries the org lint
-// set from epic #9 (govet, staticcheck, ineffassign, unused, errcheck;
+// set (govet, staticcheck, ineffassign, unused, errcheck;
 // formatter gofumpt) with `default: none`, so a vendor default can never
 // silently add a linter the org has not signed off on. `gosimple` stays out
 // of enable on purpose: golangci-lint v2 folded its checks into staticcheck
 // and v2.13.0 rejects the name as unknown; the config must record that
-// rationale so a future sweep of the epic text does not re-add it.
+// rationale so a future config edit does not re-add it.
 func TestOrgLintSetMatchesContract(t *testing.T) {
 	t.Parallel()
 
@@ -319,12 +319,12 @@ func TestOrgLintSetMatchesContract(t *testing.T) {
 	sort.Strings(enabled)
 	sort.Strings(want)
 	if !slices.Equal(enabled, want) {
-		t.Errorf("linters.enable = %v, want %v (the org set from epic #9; gosimple stays out, see below)", config.Linters.Enable, want)
+		t.Errorf("linters.enable = %v, want %v (org lint set; gosimple stays out, see below)", config.Linters.Enable, want)
 	}
 	if !slices.Contains(config.Formatters.Enable, "gofumpt") {
 		t.Errorf("formatters.enable = %v, want it to contain gofumpt", config.Formatters.Enable)
 	}
 	if !strings.Contains(string(raw), "gosimple") {
-		t.Errorf(".golangci.yml records no gosimple rationale: a future sweep of the epic text would re-add a linter v2.13.0 rejects as unknown")
+		t.Errorf(".golangci.yml records no gosimple rationale: a future config edit could re-add a linter v2.13.0 rejects as unknown")
 	}
 }
