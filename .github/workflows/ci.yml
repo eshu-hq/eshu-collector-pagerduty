@@ -64,7 +64,7 @@
 #   dorny/paths-filter v4                ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
 #   actions/download-artifact v7         37930b1c2abaa49bbe596cd826c3c89aef350131
 #   github/codeql-action/upload-sarif v4.39.5 915412ff23e8b7659517e607487dbeae018f2934
-#   eshu-hq/.github v3                   84ec542767d3c917279e78f09f7a8b15092ce055
+#   eshu-hq/.github v3                   343f038577d14aee2ea588ee4b85827cc0467a9c
 # Go tools (passed as reusable inputs so the move neither downgrades nor
 # silently upgrades a scanner; Dependabot cannot see them, bump deliberately):
 #   golangci-lint v2.13.0, govulncheck v1.9.0, gosec v2.30.0 (the reusable
@@ -181,10 +181,10 @@ jobs:
               # Files tests open that are NOT in the go class: the root
               # example fixtures (grant_test.go reads grant.example.json,
               # config_example_test.go reads config.example.yaml) plus the
-              # YAML/JSON globs for future fixtures. testdata/** and
-              # manifest.yaml also match these globs, but the go class wins
-              # for lane routing, so a root-JSON-only PR runs test only
-              # while a testdata PR runs lint, test, race, boundary.
+              # YAML/JSON globs and testdata/** for producer fixtures.
+              # testdata/** and manifest.yaml also match the go class, which
+              # wins for lane routing.
+              - 'testdata/**'
               - '**/*.json'
               - '**/*.yaml'
               - '**/*.yml'
@@ -234,7 +234,7 @@ jobs:
     # gosec 30, shell/actionlint 5).
     permissions:
       contents: read
-    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055 # v3
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@343f038577d14aee2ea588ee4b85827cc0467a9c # v3
     with:
       module: pagerduty
       go-version-file: go.mod
@@ -246,6 +246,8 @@ jobs:
       actionlint-sha256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
       run-lint: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.workflow == 'true' || needs.changes.outputs.misc == 'true' }}
       run-test: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.workflow == 'true' || needs.changes.outputs.misc == 'true' }}
+      run-conformance: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.workflow == 'true' || needs.changes.outputs.misc == 'true' }}
+      conformance-command: 'go test ./... -run TestProducerFixtureConformance -count=1'
       run-race: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.workflow == 'true' || needs.changes.outputs.misc == 'true' }}
       run-boundary: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.workflow == 'true' || needs.changes.outputs.misc == 'true' }}
       boundary-command: go test -count=1 -run TestImportBoundaryRejectsCoreAndCrossCollectorImports .

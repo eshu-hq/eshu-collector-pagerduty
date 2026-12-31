@@ -92,7 +92,7 @@ Manifest version is `0.2.0` for collector kind `pagerduty`. Exact SDK pins and t
 
 ## Developing
 
-Run `make ci` before pushing. Details are in [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/guides/operations.md](docs/guides/operations.md).
+Run `make ci` before pushing, and run `go test -v -count=1 -run TestProducerFixtureConformance ./...` to verify the committed producer fixture and digest pin against live loopback collection. Details are in [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/guides/operations.md](docs/guides/operations.md).
 
 ## Contributing, security, license
 
