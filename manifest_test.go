@@ -54,6 +54,9 @@ func TestManifestReleaseProvenance(t *testing.T) {
 		if !artifactImagePattern.MatchString(artifact.Image) {
 			t.Fatalf("artifact image %q is not ghcr.io/eshu-hq/eshu-collector-pagerduty@sha256:<64 lowercase hex>", artifact.Image)
 		}
+		if strings.HasSuffix(artifact.Image, "@sha256:"+strings.Repeat("0", 64)) {
+			t.Fatalf("artifact image %q must not use the all-zero placeholder digest", artifact.Image)
+		}
 	}
 	if strings.TrimSpace(manifest.Spec.CompatibleCore) == "" {
 		t.Fatal("manifest missing compatibleCore")

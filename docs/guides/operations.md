@@ -39,7 +39,7 @@ The binary installs itself for the host:
 
 Seed writes `DIR/collector` (byte copy, mode `0755`) and `DIR/manifest.yaml` (mode `0644`). Re-running is idempotent: matching files stay untouched, and changed ones swap in atomically. The host's `process.command` points at the seeded copy; the container image itself never runs per claim.
 
-`--image-ref` (or `COLLECTOR_IMAGE_REF` when the flag is omitted) stamps the deployed digest into the seeded manifest. The value must be `repository@sha256:<64 hex digits>` (one trailing newline is trimmed). Invalid values exit non-zero, write nothing, and are never echoed back. Omitting it leaves the all-zero placeholder digest from `manifest.yaml` unchanged.
+`--image-ref` (or `COLLECTOR_IMAGE_REF` when the flag is omitted) stamps the deployed digest into the seeded manifest. The value must be `repository@sha256:<64 hex digits>` (one trailing newline is trimmed). Invalid values exit non-zero, write nothing, and are never echoed back. Omitting it leaves the digest committed in `manifest.yaml` unchanged.
 
 Identity: `dev.eshu.collector.pagerduty`, version `0.2.1`, collector kind `pagerduty`, platform `linux/amd64`, compatible core `>=0.1.1 <0.2.0`.
 
