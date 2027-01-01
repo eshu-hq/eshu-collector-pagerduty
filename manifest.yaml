@@ -79,6 +79,9 @@ spec:
         - reported
   consumerContracts:
     reducer:
+      # Anchored to eshu-hq/eshu specs/fact-kind-registry.v1.yaml @ 5ed4e88e42:
+      # families.incident_context -> incident_repository_correlation;
+      # families.incident_routing -> incident_routing_materialization.
       phases:
         - incident_repository_correlation
         - incident_routing_materialization

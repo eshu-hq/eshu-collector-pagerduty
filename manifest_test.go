@@ -15,9 +15,11 @@ import (
 // published, so the test checks shape, not bytes.
 var artifactImagePattern = regexp.MustCompile(`^ghcr\.io/eshu-hq/eshu-collector-pagerduty@sha256:[0-9a-f]{64}$`)
 
-// wantReducerPhases are the reducer domains Eshu core's fact-kind registry
-// assigns to the emitted families: incident_context (incident.* and
-// change.record) and incident_routing.
+// wantReducerPhases are the reducer domains recorded in
+// eshu-hq/eshu specs/fact-kind-registry.v1.yaml (verified at core commit
+// 5ed4e88e42; Refs eshu-hq/eshu#13817): families.incident_context
+// (incident.*, change.record) -> incident_repository_correlation and
+// families.incident_routing -> incident_routing_materialization.
 var wantReducerPhases = []string{"incident_repository_correlation", "incident_routing_materialization"}
 
 // TestManifestReleaseProvenance proves releases are reproducible and the
