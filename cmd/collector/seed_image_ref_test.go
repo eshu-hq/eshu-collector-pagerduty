@@ -51,6 +51,22 @@ func imageLines(t *testing.T, dest string) []string {
 	return lines
 }
 
+// embeddedImageRef returns the single artifact image the embedded manifest
+// pins, whether the all-zero source placeholder or a published digest.
+func embeddedImageRef(t *testing.T) string {
+	t.Helper()
+	var refs []string
+	for _, line := range strings.Split(string(collector.ManifestYAML()), "\n") {
+		if ref, ok := strings.CutPrefix(strings.TrimSpace(line), "image:"); ok {
+			refs = append(refs, strings.TrimSpace(ref))
+		}
+	}
+	if len(refs) != 1 {
+		t.Fatalf("embedded manifest image refs = %q, want exactly one", refs)
+	}
+	return refs[0]
+}
+
 // TestSeedStampsTheDeployedImageRef proves the stamp reaches the seeded
 // manifest from the flag or the environment (flag wins), changes only the
 // artifact image line, and is idempotent and replaceable.
@@ -67,8 +83,7 @@ func TestSeedStampsTheDeployedImageRef(t *testing.T) {
 			t.Fatalf("image lines = %v, want the stamped ref", got)
 		}
 		stamped, _ := os.ReadFile(filepath.Join(dest, "manifest.yaml"))
-		want := strings.Replace(string(collector.ManifestYAML()),
-			"ghcr.io/eshu-hq/eshu-collector-pagerduty@sha256:"+strings.Repeat("0", 64), refA, 1)
+		want := strings.Replace(string(collector.ManifestYAML()), embeddedImageRef(t), refA, 1)
 		if string(stamped) != want {
 			t.Fatalf("stamping changed more than the artifact image line:\n%s", stamped)
 		}
@@ -204,7 +219,7 @@ func TestSeedStampsEveryAcceptedRefShapeByteExactly(t *testing.T) {
 	t.Parallel()
 
 	digest := "@sha256:" + strings.Repeat("c3", 32)
-	placeholder := "ghcr.io/eshu-hq/eshu-collector-pagerduty@sha256:" + strings.Repeat("0", 64)
+	current := embeddedImageRef(t)
 	for name, ref := range map[string]string{
 		"registry with port":   "localhost:5000/eshu-hq/pagerduty" + digest,
 		"single segment":       "pagerduty" + digest,
@@ -229,7 +244,7 @@ func TestSeedStampsEveryAcceptedRefShapeByteExactly(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want := strings.Replace(string(collector.ManifestYAML()), placeholder, strings.TrimSuffix(ref, "\n"), 1)
+				want := strings.Replace(string(collector.ManifestYAML()), current, strings.TrimSuffix(ref, "\n"), 1)
 				if string(got) != want {
 					t.Fatalf("seeded manifest differs from the embedded one beyond the image line:\n%s", got)
 				}

@@ -88,7 +88,7 @@ Keep [request.example.json](request.example.json), [config.example.yaml](config.
 
 One activation covers one PagerDuty account, querying windowed incidents, active open incidents, standalone change events, and per-incident log entries, related change events, and credential-redacted alerts. Service, escalation policy, schedule/on-call, and dependency reads run when `config_validation_enabled` is true or `allowed_service_ids` is set.
 
-Manifest version is `0.2.0` for collector kind `pagerduty`. Exact SDK pins and the release flow live in [docs/guides/operations.md](docs/guides/operations.md) and [docs/reference/facts.md](docs/reference/facts.md). If a fact kind changes, update [manifest.yaml](manifest.yaml), [docs/architecture/README.md](docs/architecture/README.md), and [docs/reference/facts.md](docs/reference/facts.md) together.
+Manifest version is `0.2.1` for collector kind `pagerduty`. Exact SDK pins and the release flow live in [docs/guides/operations.md](docs/guides/operations.md) and [docs/reference/facts.md](docs/reference/facts.md). If a fact kind changes, update [manifest.yaml](manifest.yaml), [docs/architecture/README.md](docs/architecture/README.md), and [docs/reference/facts.md](docs/reference/facts.md) together.
 
 ## Developing
 

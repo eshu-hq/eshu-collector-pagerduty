@@ -221,10 +221,12 @@ func TestResultsPassSDKConformanceForEveryProductionKind(t *testing.T) {
 		}
 	}
 	report := conformance.Run(conformance.Request{
-		Manifest:       manifest,
-		Fixtures:       fixtures,
-		Mode:           conformance.ModeFixture,
-		PayloadSchemas: payloadSchemas(t, manifest),
+		CoreFacts:         coreFactContextForManifest(manifest),
+		Manifest:          manifest,
+		Fixtures:          fixtures,
+		Mode:              conformance.ModeFixture,
+		ReservedFactKinds: FactKinds(),
+		PayloadSchemas:    payloadSchemas(t, manifest),
 	})
 	if !report.OK() {
 		t.Fatalf("conformance findings = %#v, want passed", report.Findings)

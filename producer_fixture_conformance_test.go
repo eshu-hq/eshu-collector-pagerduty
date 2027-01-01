@@ -75,9 +75,11 @@ func TestProducerFixtureConformance(t *testing.T) {
 
 	opts := conformance.VerifyProducerFixtureOptions{
 		ProducerFixtureOptions: conformance.ProducerFixtureOptions{
-			PayloadSchemas: schemas,
-			Contract:       &contract,
-			Manifest:       &manifest,
+			PayloadSchemas:    schemas,
+			Contract:          &contract,
+			Manifest:          &manifest,
+			CoreFacts:         coreFactContextForManifest(manifest),
+			ReservedFactKinds: FactKinds(),
 			HostRewrites: map[string]string{
 				server.URL:        "https://pagerduty.example.test",
 				"example.invalid": "example.test",

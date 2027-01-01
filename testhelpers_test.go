@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -265,10 +266,22 @@ func mustAllKindFixtureResults(t *testing.T) []sdk.Result {
 	return []sdk.Result{complete, partial}
 }
 
+// registryReducerPhase returns the reducer domain Eshu core's fact-kind
+// registry assigns to kind: the incident_context family (incident.* and
+// change.record) feeds incident_repository_correlation, and the
+// incident_routing family feeds incident_routing_materialization.
+func registryReducerPhase(kind string) string {
+	if strings.HasPrefix(kind, "incident_routing.") {
+		return "incident_routing_materialization"
+	}
+	return "incident_repository_correlation"
+}
+
 // coreFactContextForManifest builds a trusted CoreFactContext covering every
-// declared fact kind for manifest.Metadata.ID@Version under the given reducer
-// phase, mirroring what the host derives from live producer grants.
-func coreFactContextForManifest(manifest conformance.Manifest, phase string) *conformance.CoreFactContext {
+// declared fact kind for manifest.Metadata.ID@Version under its
+// registry-derived reducer phase, mirroring what the host derives from live
+// producer grants.
+func coreFactContextForManifest(manifest conformance.Manifest) *conformance.CoreFactContext {
 	facts := make([]conformance.CoreFactAuthorization, 0, len(manifest.Spec.EmittedFacts))
 	for _, family := range manifest.Spec.EmittedFacts {
 		emissions := make([]conformance.CoreFactEmission, 0, len(manifest.Spec.CollectorKinds))
@@ -281,7 +294,7 @@ func coreFactContextForManifest(manifest conformance.Manifest, phase string) *co
 		facts = append(facts, conformance.CoreFactAuthorization{
 			Kind:             family.Kind,
 			Emissions:        emissions,
-			ReducerPhases:    []string{phase},
+			ReducerPhases:    []string{registryReducerPhase(family.Kind)},
 			PayloadSchemaRef: family.PayloadSchemaRef,
 		})
 	}

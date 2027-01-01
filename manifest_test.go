@@ -9,7 +9,16 @@ import (
 	"testing"
 )
 
-var digestPattern = regexp.MustCompile(`@sha256:[A-Fa-f0-9]{64}$`)
+// artifactImagePattern is the only artifact image shape the manifest may
+// pin: this component's GHCR repository addressed by a full lowercase sha256
+// content digest. The digest value is whatever the release pipeline
+// published, so the test checks shape, not bytes.
+var artifactImagePattern = regexp.MustCompile(`^ghcr\.io/eshu-hq/eshu-collector-pagerduty@sha256:[0-9a-f]{64}$`)
+
+// wantReducerPhases are the reducer domains Eshu core's fact-kind registry
+// assigns to the emitted families: incident_context (incident.* and
+// change.record) and incident_routing.
+var wantReducerPhases = []string{"incident_repository_correlation", "incident_routing_materialization"}
 
 // TestManifestReleaseProvenance proves releases are reproducible and the
 // component manifest is valid: every artifact is digest-pinned, the manifest
@@ -31,22 +40,21 @@ func TestManifestReleaseProvenance(t *testing.T) {
 	if len(manifest.Spec.Artifacts) == 0 {
 		t.Fatal("manifest declares no artifacts")
 	}
+	platforms := map[string]int{}
 	for _, artifact := range manifest.Spec.Artifacts {
-		if !digestPattern.MatchString(artifact.Image) {
-			t.Fatalf("artifact image %q is not digest-pinned", artifact.Image)
+		if strings.TrimSpace(artifact.Platform) == "" {
+			t.Fatalf("artifact image %q has no platform", artifact.Image)
 		}
-		if strings.Contains(artifact.Image, ":latest") {
-			t.Fatalf("artifact image %q uses a mutable tag", artifact.Image)
+		platforms[artifact.Platform]++
+		if platforms[artifact.Platform] > 1 {
+			t.Fatalf("artifact platform %q is declared more than once", artifact.Platform)
 		}
-		// The artifact must live in this component's own GHCR repository.
-		if !strings.HasPrefix(artifact.Image, "ghcr.io/eshu-hq/eshu-collector-pagerduty@sha256:") {
-			t.Fatalf("artifact image %q is not the eshu-collector-pagerduty GHCR image", artifact.Image)
+		if !artifactImagePattern.MatchString(artifact.Image) {
+			t.Fatalf("artifact image %q is not ghcr.io/eshu-hq/eshu-collector-pagerduty@sha256:<64 lowercase hex>", artifact.Image)
 		}
-		// The manifest is embedded in the image it describes, so a build
-		// cannot carry its own digest. The all-zero placeholder is valid in
-		// source: `collector seed --image-ref REF` stamps the deployed digest
-		// into the seeded copy. The process adapter executes the seeded
-		// binary and never pulls this image.
+	}
+	if strings.TrimSpace(manifest.Spec.CompatibleCore) == "" {
+		t.Fatal("manifest missing compatibleCore")
 	}
 	if len(manifest.Spec.EmittedFacts) == 0 {
 		t.Fatal("manifest declares no emitted facts")
@@ -62,11 +70,17 @@ func TestManifestReleaseProvenance(t *testing.T) {
 			t.Fatalf("fact kind %q has no source confidence", family.Kind)
 		}
 	}
-	// These kinds are core-owned and feed real reducers, so the manifest must
-	// not claim the source_evidence_only:no_graph_truth phase, which would say
-	// the opposite. No phase is declared; the core grants decide consumption.
-	if phases := manifest.Spec.ConsumerContracts.Reducer.Phases; len(phases) != 0 {
-		t.Fatalf("manifest declares reducer phases %v, want none", phases)
+	// These kinds are core-owned and feed real reducers, so the consumer
+	// contract names exactly their registry-derived reducer domains and never
+	// the source_evidence_only:no_graph_truth phase.
+	phases := manifest.Spec.ConsumerContracts.Reducer.Phases
+	if len(phases) != len(wantReducerPhases) {
+		t.Fatalf("manifest reducer phases = %q, want %q", phases, wantReducerPhases)
+	}
+	for i, phase := range wantReducerPhases {
+		if phases[i] != phase {
+			t.Fatalf("manifest reducer phases = %q, want %q", phases, wantReducerPhases)
+		}
 	}
 	if strings.TrimSpace(manifest.Spec.Telemetry.MetricsPrefix) == "" {
 		t.Fatal("manifest missing telemetry metrics prefix")
