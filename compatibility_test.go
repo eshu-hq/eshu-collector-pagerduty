@@ -13,7 +13,7 @@ import (
 
 // supportedCoreRange is the manifest compatibleCore this collector pins,
 // matching the sdk-compatibility row for SDK v0.6.1.
-const supportedCoreRange = ">=0.0.5 <0.2.0"
+const supportedCoreRange = ">=0.1.1 <0.2.0"
 
 // TestCompatibilityMatrixSupportedPair proves the pinned SDK v0.6.1 protocol,
 // manifest range, and payload schemas pass conformance end to end across all
@@ -28,8 +28,11 @@ func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 	if manifest.Spec.Runtime.SDKProtocol != sdk.ProtocolVersionV1Alpha1 {
 		t.Fatalf("SDKProtocol = %q, want %q", manifest.Spec.Runtime.SDKProtocol, sdk.ProtocolVersionV1Alpha1)
 	}
-	if hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.0") {
-		t.Fatalf("pinned range %q must cover supported core 0.1.0", manifest.Spec.CompatibleCore)
+	if hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.1") {
+		t.Fatalf("pinned range %q must cover supported core 0.1.1", manifest.Spec.CompatibleCore)
+	}
+	if !hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.0") {
+		t.Fatalf("pinned range %q must exclude core 0.1.0 below the floor", manifest.Spec.CompatibleCore)
 	}
 	fixtures := mustAllKindFixtureResults(t)
 	observed := map[string]int{}
@@ -44,10 +47,12 @@ func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 		}
 	}
 	report := conformance.Run(conformance.Request{
-		Manifest:       manifest,
-		Fixtures:       fixtures,
-		Mode:           conformance.ModeFixture,
-		PayloadSchemas: payloadSchemas(t, manifest),
+		CoreFacts:         coreFactContextForManifest(manifest),
+		Manifest:          manifest,
+		Fixtures:          fixtures,
+		Mode:              conformance.ModeFixture,
+		ReservedFactKinds: FactKinds(),
+		PayloadSchemas:    payloadSchemas(t, manifest),
 	})
 	if !report.OK() {
 		t.Fatalf("supported pair findings = %#v, want passed", report.Findings)
@@ -154,18 +159,14 @@ func TestCompatibilityMatrixEnforcesReservedCoreFactGrants(t *testing.T) {
 	}
 
 	// CoreFacts requires every trusted authorization to name at least one
-	// reducer phase and checks that those phases match the manifest's declared
-	// consumer contract; manifest.yaml deliberately omits reducer phases
-	// (enforced by manifest_test.go), so verify positive trusted-grant matching
-	// against an in-memory copy with a test reducer phase.
-	const testReducerPhase = "incident_routing"
-	withPhase := loadManifestForMatrix(t)
-	withPhase.Spec.ConsumerContracts.Reducer.Phases = []string{testReducerPhase}
-	coreFacts := coreFactContextForManifest(withPhase, testReducerPhase)
+	// reducer phase and checks that the union of those phases equals the
+	// manifest's declared consumer contract, so the checked-in manifest must
+	// pass against the registry-derived per-kind phases unmodified.
+	coreFacts := coreFactContextForManifest(manifest)
 
 	granted := conformance.Run(conformance.Request{
 		CoreFacts:         coreFacts,
-		Manifest:          withPhase,
+		Manifest:          manifest,
 		Fixtures:          fixtures,
 		Mode:              conformance.ModeFixture,
 		ReservedFactKinds: reserved,
@@ -178,11 +179,11 @@ func TestCompatibilityMatrixEnforcesReservedCoreFactGrants(t *testing.T) {
 		t.Fatal("reserved kinds with CoreFacts: IdempotentReemissionChecked = false, want true")
 	}
 
-	partialCore := coreFactContextForManifest(withPhase, testReducerPhase)
+	partialCore := coreFactContextForManifest(manifest)
 	partialCore.Facts = partialCore.Facts[:len(partialCore.Facts)-1]
 	missingOne := conformance.Run(conformance.Request{
 		CoreFacts:         partialCore,
-		Manifest:          withPhase,
+		Manifest:          manifest,
 		Fixtures:          fixtures,
 		Mode:              conformance.ModeFixture,
 		ReservedFactKinds: reserved,
@@ -221,8 +222,8 @@ func TestCompatibilityMatrixRejectsUnsupportedVersions(t *testing.T) {
 
 	futureCore := loadManifestForMatrix(t)
 	futureCore.Spec.CompatibleCore = ">=9.0.0 <10.0.0"
-	if !hostRejectsCoreRange(futureCore.Spec.CompatibleCore, "0.1.0") {
-		t.Fatal("future core range must not cover running core 0.1.0")
+	if !hostRejectsCoreRange(futureCore.Spec.CompatibleCore, "0.1.1") {
+		t.Fatal("future core range must not cover running core 0.1.1")
 	}
 }
 

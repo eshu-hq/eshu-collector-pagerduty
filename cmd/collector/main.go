@@ -28,7 +28,7 @@ import (
 
 // serviceVersion mirrors manifest.yaml metadata.version for the OTEL
 // service.version resource attribute.
-const serviceVersion = "0.2.0"
+const serviceVersion = "0.2.1"
 
 // deps are the process inputs the command reads, injectable for tests.
 type deps struct {

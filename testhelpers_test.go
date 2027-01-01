@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -265,10 +266,23 @@ func mustAllKindFixtureResults(t *testing.T) []sdk.Result {
 	return []sdk.Result{complete, partial}
 }
 
-// coreFactContextForManifest builds a trusted CoreFactContext covering every
-// declared fact kind for manifest.Metadata.ID@Version under the given reducer
-// phase, mirroring what the host derives from live producer grants.
-func coreFactContextForManifest(manifest conformance.Manifest, phase string) *conformance.CoreFactContext {
+// registryReducerPhase maps each declared PagerDuty fact kind to the
+// reducer_domain recorded in eshu-hq/eshu specs/fact-kind-registry.v1.yaml
+// (verified at core commit 5ed4e88e42; Refs eshu-hq/eshu#13817):
+// families.incident_context (incident.*, change.record) ->
+// incident_repository_correlation; families.incident_routing
+// (incident_routing.*) -> incident_routing_materialization.
+func registryReducerPhase(kind string) string {
+	if strings.HasPrefix(kind, "incident_routing.") {
+		return "incident_routing_materialization"
+	}
+	return "incident_repository_correlation"
+}
+
+// coreFactContextForManifest builds a test-local snapshot of core's fact-kind
+// registry (eshu-hq/eshu specs/fact-kind-registry.v1.yaml @ 5ed4e88e42)
+// covering every declared fact kind for manifest.Metadata.ID@Version.
+func coreFactContextForManifest(manifest conformance.Manifest) *conformance.CoreFactContext {
 	facts := make([]conformance.CoreFactAuthorization, 0, len(manifest.Spec.EmittedFacts))
 	for _, family := range manifest.Spec.EmittedFacts {
 		emissions := make([]conformance.CoreFactEmission, 0, len(manifest.Spec.CollectorKinds))
@@ -281,7 +295,7 @@ func coreFactContextForManifest(manifest conformance.Manifest, phase string) *co
 		facts = append(facts, conformance.CoreFactAuthorization{
 			Kind:             family.Kind,
 			Emissions:        emissions,
-			ReducerPhases:    []string{phase},
+			ReducerPhases:    []string{registryReducerPhase(family.Kind)},
 			PayloadSchemaRef: family.PayloadSchemaRef,
 		})
 	}
