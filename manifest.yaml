@@ -15,7 +15,7 @@ spec:
     adapter: process
   artifacts:
     - platform: linux/amd64
-      image: ghcr.io/eshu-hq/eshu-collector-pagerduty@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: ghcr.io/eshu-hq/eshu-collector-pagerduty@sha256:454bdd5172e28dfafb80398ad3f6ba94d31a63f1873c667c2d9bd5b440cd2a35
   emittedFacts:
     - kind: incident.record
       payloadSchemaRef: incident.record
