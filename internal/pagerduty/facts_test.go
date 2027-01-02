@@ -51,10 +51,12 @@ func TestFactConstructorsRejectBadContextAndBlankIDs(t *testing.T) {
 			_, err := NewLifecycleEventFact(ctx, LifecycleEvent{ID: "L", IncidentID: ""})
 			return err
 		},
-		"lifecycle id": func() error { _, err := NewLifecycleEventFact(ctx, LifecycleEvent{IncidentID: "P"}); return err },
-		"change":       func() error { _, err := NewChangeRecordFact(ctx, ChangeEvent{}); return err },
-		"service":      func() error { _, err := NewObservedServiceFact(ctx, ConfigService{}); return err },
-		"integration":  func() error { _, err := NewObservedIntegrationFact(ctx, ConfigIntegration{}); return err },
+		"lifecycle id":          func() error { _, err := NewLifecycleEventFact(ctx, LifecycleEvent{IncidentID: "P"}); return err },
+		"change":                func() error { _, err := NewChangeRecordFact(ctx, ChangeEvent{}); return err },
+		"service":               func() error { _, err := NewObservedServiceFact(ctx, ConfigService{}); return err },
+		"canonical service":     func() error { _, err := NewCanonicalObservedServiceFact(ctx, ConfigService{}); return err },
+		"integration":           func() error { _, err := NewObservedIntegrationFact(ctx, ConfigIntegration{}); return err },
+		"canonical integration": func() error { _, err := NewCanonicalObservedIntegrationFact(ctx, ConfigIntegration{}); return err },
 	} {
 		if call() == nil {
 			t.Errorf("%s: blank identifier accepted", name)
@@ -155,7 +157,8 @@ func TestBuildFactsOrderAndDuplicateSuppression(t *testing.T) {
 	want := []string{
 		FactKindIncidentRecord, FactKindLifecycleEvent, // PA, its one event (the duplicate is dropped)
 		FactKindIncidentRecord, FactKindChangeRecord, // PB, its change
-		FactKindObservedService, FactKindObservedIntegration,
+		FactKindObservedService, FactKindCanonicalObservedService,
+		FactKindObservedIntegration, FactKindCanonicalObservedIntegration,
 		FactKindCoverageWarning, FactKindCoverageWarning,
 	}
 	if !reflect.DeepEqual(kinds, want) {

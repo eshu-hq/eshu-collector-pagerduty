@@ -64,6 +64,6 @@ HTTP `401`/`403` on `/incidents`, `/incidents/{id}/log_entries`, or `/services` 
 
 ## Grants before activation
 
-All ten emitted fact kinds belong to Eshu core, so the host requires a live producer grant per kind before activation. [grant.example.json](../../grant.example.json) lists all ten with `scope: "pagerduty"`, `version: "0.2.1"`, and `schema_versions: ["1.0.0"]`. Note that a grant's `scope` is the collector kind (`pagerduty`), not your account `scope_id`.
+All fifteen emitted fact kinds belong to Eshu core, so the host requires a live producer grant per kind before activation. [grant.example.json](../../grant.example.json) lists all fifteen with `scope: "pagerduty"`, `version: "0.2.1"`, and `schema_versions: ["1.0.0"]`. Note that a grant's `scope` is the collector kind (`pagerduty`), not your account `scope_id`.
 
 Installs use allowlist trust today. Releases use keyless `cosign sign` without Eshu trust annotations, so strict trust mode (which checks those annotations) is not supported yet.

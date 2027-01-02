@@ -38,6 +38,21 @@ const (
 	// FactKindObservedServiceDependency is one live PagerDuty service
 	// dependency relationship.
 	FactKindObservedServiceDependency = factschema.FactKindIncidentRoutingObservedPagerDutyServiceDependency
+	// FactKindCanonicalObservedService is the vendor-neutral canonical mirror of
+	// an observed technical or business service.
+	FactKindCanonicalObservedService = factschema.FactKindIncidentRoutingObservedService
+	// FactKindCanonicalObservedIntegration is the vendor-neutral canonical
+	// mirror of an observed service integration.
+	FactKindCanonicalObservedIntegration = factschema.FactKindIncidentRoutingObservedIntegration
+	// FactKindCanonicalObservedEscalationPolicy is the vendor-neutral canonical
+	// mirror of an observed escalation policy.
+	FactKindCanonicalObservedEscalationPolicy = factschema.FactKindIncidentRoutingObservedEscalationPolicy
+	// FactKindCanonicalObservedSchedule is the vendor-neutral canonical mirror
+	// of an observed on-call schedule and its current responder roster.
+	FactKindCanonicalObservedSchedule = factschema.FactKindIncidentRoutingObservedSchedule
+	// FactKindCanonicalObservedServiceDependency is the vendor-neutral canonical
+	// mirror of an observed service dependency relationship.
+	FactKindCanonicalObservedServiceDependency = factschema.FactKindIncidentRoutingObservedServiceDependency
 	// FactKindCoverageWarning is one bounded coverage gap while collecting
 	// incident-routing evidence.
 	FactKindCoverageWarning = "incident_routing.coverage_warning"

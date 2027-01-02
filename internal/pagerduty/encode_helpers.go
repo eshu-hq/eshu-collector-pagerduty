@@ -59,6 +59,13 @@ func int64Ptr(value int64) *int64 {
 	return &value
 }
 
+func trueBoolPtr(value bool) *bool {
+	if !value {
+		return nil
+	}
+	return &value
+}
+
 func referenceNames(refs []Reference) []string {
 	out := make([]string, 0, len(refs))
 	for _, ref := range refs {

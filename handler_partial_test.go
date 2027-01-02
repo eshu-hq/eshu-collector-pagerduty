@@ -156,9 +156,11 @@ func TestHandleAllowedServiceIDsScopeIncidentsAndConfig(t *testing.T) {
 		t.Fatalf("State = %q (class %q), want partial", result.State, summary.FailureClass)
 	}
 	grouped := factsByKind(result)
-	if len(grouped[pagerduty.FactKindObservedService]) != 1 || len(grouped[pagerduty.FactKindObservedIntegration]) != 1 {
-		t.Fatalf("service/integration facts = %d/%d, want 1/1",
-			len(grouped[pagerduty.FactKindObservedService]), len(grouped[pagerduty.FactKindObservedIntegration]))
+	if len(grouped[pagerduty.FactKindObservedService]) != 1 || len(grouped[pagerduty.FactKindObservedIntegration]) != 1 ||
+		len(grouped[pagerduty.FactKindCanonicalObservedService]) != 1 || len(grouped[pagerduty.FactKindCanonicalObservedIntegration]) != 1 {
+		t.Fatalf("service/integration facts = legacy %d/%d canonical %d/%d, want 1/1 each",
+			len(grouped[pagerduty.FactKindObservedService]), len(grouped[pagerduty.FactKindObservedIntegration]),
+			len(grouped[pagerduty.FactKindCanonicalObservedService]), len(grouped[pagerduty.FactKindCanonicalObservedIntegration]))
 	}
 	want := []string{"service/PSVC403/permission_hidden", "service/PSVC404/missing"}
 	if got := warningReasons(result); !reflect.DeepEqual(got, want) {
@@ -177,19 +179,20 @@ func TestHandleConfigEvidenceIsOptIn(t *testing.T) {
 			t.Fatal("config reads happened with config_validation_enabled unset")
 		}
 	}
-	if len(factsByKind(off)[pagerduty.FactKindObservedService]) != 0 {
+	if len(factsByKind(off)[pagerduty.FactKindObservedService]) != 0 || len(factsByKind(off)[pagerduty.FactKindCanonicalObservedService]) != 0 {
 		t.Fatal("observed-service facts emitted without config_validation_enabled")
 	}
 	on, _, _ := runFixture(t, "basic", map[string]any{"config_validation_enabled": true})
-	if len(factsByKind(on)[pagerduty.FactKindObservedService]) != 3 {
-		t.Fatalf("observed-service facts = %d, want 3 (2 technical + 1 business)", len(factsByKind(on)[pagerduty.FactKindObservedService]))
+	if len(factsByKind(on)[pagerduty.FactKindObservedService]) != 3 || len(factsByKind(on)[pagerduty.FactKindCanonicalObservedService]) != 3 {
+		t.Fatalf("observed-service facts = legacy %d canonical %d, want 3 each (2 technical + 1 business)",
+			len(factsByKind(on)[pagerduty.FactKindObservedService]), len(factsByKind(on)[pagerduty.FactKindCanonicalObservedService]))
 	}
 }
 
 // TestResultsPassSDKConformanceForEveryProductionKind proves every fixture
 // result is accepted by the public conformance harness with payload-schema
 // validation against the pinned fixture pack, and that together the fixtures
-// exercise all ten production kinds.
+// exercise all fifteen production kinds.
 func TestResultsPassSDKConformanceForEveryProductionKind(t *testing.T) {
 	t.Parallel()
 

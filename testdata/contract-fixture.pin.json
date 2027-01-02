@@ -1,18 +1,23 @@
 {
   "schema_version": "eshu.collector.producer_fixture_pin.v1",
   "fixture_path": "testdata/contract-fixture.json",
-  "sha256": "db704c6ba7312e2bd7f4298306866d1a5368dd64a5c827d0aabadc09b0f33ce7",
-  "fact_count": 17,
+  "sha256": "6bff75cf550bd95221c342b32ecd5854c391bad4fd2fc5d7892c86ebcd86eca8",
+  "fact_count": 26,
   "fact_kinds": [
     "change.record",
     "incident.alert",
     "incident.lifecycle_event",
     "incident.record",
     "incident_routing.coverage_warning",
+    "incident_routing.observed_escalation_policy",
+    "incident_routing.observed_integration",
     "incident_routing.observed_pagerduty_escalation_policy",
     "incident_routing.observed_pagerduty_integration",
     "incident_routing.observed_pagerduty_schedule",
     "incident_routing.observed_pagerduty_service",
-    "incident_routing.observed_pagerduty_service_dependency"
+    "incident_routing.observed_pagerduty_service_dependency",
+    "incident_routing.observed_schedule",
+    "incident_routing.observed_service",
+    "incident_routing.observed_service_dependency"
   ]
 }

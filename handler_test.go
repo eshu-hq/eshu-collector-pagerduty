@@ -14,13 +14,15 @@ import (
 	"time"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/factschema"
 
 	"github.com/eshu-hq/eshu-collector-pagerduty/internal/pagerduty"
 )
 
 // TestHandleBasicAccountEmitsEveryProductionKind proves the full synthetic
-// account yields the expected counts across all ten production fact kinds, and
-// that the result identity equals the claim, as the host requires.
+// account yields the expected counts across all fifteen production fact kinds
+// (legacy and vendor-neutral canonical mirrors), decodes every canonical fact
+// through factschema, and keeps the result identity equal to the claim.
 func TestHandleBasicAccountEmitsEveryProductionKind(t *testing.T) {
 	t.Parallel()
 
@@ -38,16 +40,21 @@ func TestHandleBasicAccountEmitsEveryProductionKind(t *testing.T) {
 		t.Fatal("Generation.FreshnessHint is blank, want the content digest")
 	}
 	want := map[string]int{
-		pagerduty.FactKindIncidentRecord:            2,
-		pagerduty.FactKindLifecycleEvent:            2,
-		pagerduty.FactKindIncidentAlert:             1,
-		pagerduty.FactKindChangeRecord:              2,
-		pagerduty.FactKindObservedService:           3,
-		pagerduty.FactKindObservedIntegration:       3,
-		pagerduty.FactKindObservedEscalationPolicy:  1,
-		pagerduty.FactKindObservedSchedule:          1,
-		pagerduty.FactKindObservedServiceDependency: 1,
-		pagerduty.FactKindCoverageWarning:           0,
+		pagerduty.FactKindIncidentRecord:                     2,
+		pagerduty.FactKindLifecycleEvent:                     2,
+		pagerduty.FactKindIncidentAlert:                      1,
+		pagerduty.FactKindChangeRecord:                       2,
+		pagerduty.FactKindObservedService:                    3,
+		pagerduty.FactKindObservedIntegration:                3,
+		pagerduty.FactKindObservedEscalationPolicy:           1,
+		pagerduty.FactKindObservedSchedule:                   1,
+		pagerduty.FactKindObservedServiceDependency:          1,
+		pagerduty.FactKindCanonicalObservedService:           3,
+		pagerduty.FactKindCanonicalObservedIntegration:       3,
+		pagerduty.FactKindCanonicalObservedEscalationPolicy:  1,
+		pagerduty.FactKindCanonicalObservedSchedule:          1,
+		pagerduty.FactKindCanonicalObservedServiceDependency: 1,
+		pagerduty.FactKindCoverageWarning:                    0,
 	}
 	got := factsByKind(result)
 	for kind, count := range want {
@@ -55,12 +62,13 @@ func TestHandleBasicAccountEmitsEveryProductionKind(t *testing.T) {
 			t.Errorf("%s facts = %d, want %d", kind, len(got[kind]), count)
 		}
 	}
-	if summary.FactCount != len(result.Facts) || summary.FactCount != 16 {
-		t.Fatalf("Summary.FactCount = %d, facts = %d, want 16", summary.FactCount, len(result.Facts))
+	if summary.FactCount != len(result.Facts) || summary.FactCount != 25 {
+		t.Fatalf("Summary.FactCount = %d, facts = %d, want 25", summary.FactCount, len(result.Facts))
 	}
-	if got := result.Statuses; len(got) != 1 || got[0].Class != sdk.StatusComplete || got[0].FactCount != 16 {
-		t.Fatalf("Statuses = %+v, want one complete status with 16 facts", got)
+	if got := result.Statuses; len(got) != 1 || got[0].Class != sdk.StatusComplete || got[0].FactCount != 25 {
+		t.Fatalf("Statuses = %+v, want one complete status with 25 facts", got)
 	}
+	verifyCanonicalFactDecodes(t, got)
 	for _, fact := range result.Facts {
 		if fact.SourceRef.ScopeID != testScopeID || fact.SourceRef.GenerationID != testGeneration {
 			t.Errorf("%s source ref = %+v, want claim scope and generation", fact.Kind, fact.SourceRef)
@@ -127,24 +135,26 @@ func TestHandleRedactsIntegrationKeys(t *testing.T) {
 	if summary.Redactions != 2 {
 		t.Fatalf("Summary.Redactions = %d, want 2", summary.Redactions)
 	}
-	byID := map[string]sdk.Fact{}
-	for _, fact := range factsByKind(result)[pagerduty.FactKindObservedIntegration] {
-		byID[fact.SourceRef.RecordID] = fact
-	}
-	if redacted, _ := byID["PINT1"].Payload["routing_key_redacted"].(bool); !redacted {
-		t.Errorf("PINT1 routing_key_redacted = %v, want true", byID["PINT1"].Payload["routing_key_redacted"])
-	}
-	if got := byID["PINT1"].Redactions; len(got) != 1 || got[0].Field != "integration_key" {
-		t.Errorf("PINT1 redactions = %+v, want integration_key", got)
-	}
-	if got := byID["PINT2"].Redactions; len(got) != 1 || got[0].Field != "routing_key" {
-		t.Errorf("PINT2 redactions = %+v, want routing_key", got)
-	}
-	if got := byID["PINT3"].Redactions; len(got) != 0 {
-		t.Errorf("PINT3 redactions = %+v, want none", got)
-	}
-	if _, present := byID["PINT3"].Payload["routing_key_redacted"]; present {
-		t.Error("PINT3 carries routing_key_redacted without a provider key")
+	for _, kind := range []string{pagerduty.FactKindObservedIntegration, pagerduty.FactKindCanonicalObservedIntegration} {
+		byID := map[string]sdk.Fact{}
+		for _, fact := range factsByKind(result)[kind] {
+			byID[fact.SourceRef.RecordID] = fact
+		}
+		if redacted, _ := byID["PINT1"].Payload["routing_key_redacted"].(bool); !redacted {
+			t.Errorf("%s PINT1 routing_key_redacted = %v, want true", kind, byID["PINT1"].Payload["routing_key_redacted"])
+		}
+		if got := byID["PINT1"].Redactions; len(got) != 1 || got[0].Field != "integration_key" {
+			t.Errorf("%s PINT1 redactions = %+v, want integration_key", kind, got)
+		}
+		if got := byID["PINT2"].Redactions; len(got) != 1 || got[0].Field != "routing_key" {
+			t.Errorf("%s PINT2 redactions = %+v, want routing_key", kind, got)
+		}
+		if got := byID["PINT3"].Redactions; len(got) != 0 {
+			t.Errorf("%s PINT3 redactions = %+v, want none", kind, got)
+		}
+		if _, present := byID["PINT3"].Payload["routing_key_redacted"]; present {
+			t.Errorf("%s PINT3 carries routing_key_redacted without a provider key", kind)
+		}
 	}
 }
 
@@ -354,5 +364,37 @@ func TestHandleDefaultBaseURLWithoutSourceURIKeepsEverySourceRef(t *testing.T) {
 	}
 	if fallbacks == 0 {
 		t.Fatal("no fact used the default API origin fallback; the case no longer covers it")
+	}
+}
+
+func verifyCanonicalFactDecodes(t *testing.T, grouped map[string][]sdk.Fact) {
+	t.Helper()
+	toEnv := func(f sdk.Fact) factschema.Envelope {
+		return factschema.Envelope{FactKind: f.Kind, SchemaVersion: f.SchemaVersion, Payload: f.Payload}
+	}
+	for _, f := range grouped[pagerduty.FactKindCanonicalObservedService] {
+		if _, err := factschema.DecodeIncidentRoutingObservedService(toEnv(f)); err != nil {
+			t.Errorf("DecodeIncidentRoutingObservedService(%s) error = %v", f.SourceRef.RecordID, err)
+		}
+	}
+	for _, f := range grouped[pagerduty.FactKindCanonicalObservedIntegration] {
+		if _, err := factschema.DecodeIncidentRoutingObservedIntegration(toEnv(f)); err != nil {
+			t.Errorf("DecodeIncidentRoutingObservedIntegration(%s) error = %v", f.SourceRef.RecordID, err)
+		}
+	}
+	for _, f := range grouped[pagerduty.FactKindCanonicalObservedEscalationPolicy] {
+		if _, err := factschema.DecodeIncidentRoutingObservedEscalationPolicy(toEnv(f)); err != nil {
+			t.Errorf("DecodeIncidentRoutingObservedEscalationPolicy(%s) error = %v", f.SourceRef.RecordID, err)
+		}
+	}
+	for _, f := range grouped[pagerduty.FactKindCanonicalObservedSchedule] {
+		if _, err := factschema.DecodeIncidentRoutingObservedSchedule(toEnv(f)); err != nil {
+			t.Errorf("DecodeIncidentRoutingObservedSchedule(%s) error = %v", f.SourceRef.RecordID, err)
+		}
+	}
+	for _, f := range grouped[pagerduty.FactKindCanonicalObservedServiceDependency] {
+		if _, err := factschema.DecodeIncidentRoutingObservedServiceDependency(toEnv(f)); err != nil {
+			t.Errorf("DecodeIncidentRoutingObservedServiceDependency(%s) error = %v", f.SourceRef.RecordID, err)
+		}
 	}
 }

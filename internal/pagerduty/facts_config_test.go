@@ -4,9 +4,12 @@
 package pagerduty
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-sdk/factschema"
 )
 
 // TestObservedServiceFactRichPayload proves a fully populated service emits
@@ -80,6 +83,31 @@ func TestObservedServiceFactRichPayload(t *testing.T) {
 	if again.Payload["name_fingerprint"] != fingerprint {
 		t.Error("name_fingerprint is not deterministic for one summary")
 	}
+
+	canonical, err := NewCanonicalObservedServiceFact(testContext(), service)
+	if err != nil {
+		t.Fatalf("NewCanonicalObservedServiceFact() error = %v", err)
+	}
+	if canonical.Kind != FactKindCanonicalObservedService {
+		t.Fatalf("canonical.Kind = %q, want %q", canonical.Kind, FactKindCanonicalObservedService)
+	}
+	if canonical.StableKey == fact.StableKey {
+		t.Fatalf("canonical StableKey = %q must differ from legacy StableKey", canonical.StableKey)
+	}
+	if !reflect.DeepEqual(canonical.Payload, fact.Payload) {
+		t.Errorf("canonical service payload differs from legacy:\ncanonical: %#v\nlegacy:    %#v", canonical.Payload, fact.Payload)
+	}
+	decoded, err := factschema.DecodeIncidentRoutingObservedService(factschema.Envelope{
+		FactKind:      canonical.Kind,
+		SchemaVersion: canonical.SchemaVersion,
+		Payload:       canonical.Payload,
+	})
+	if err != nil {
+		t.Fatalf("DecodeIncidentRoutingObservedService() error = %v", err)
+	}
+	if decoded.ServiceID != "PSVC9" || decoded.Provider != ProviderPagerDuty || decoded.Name == nil || *decoded.Name != "Night-shift escalations" {
+		t.Errorf("decoded canonical service = %+v", decoded)
+	}
 }
 
 // TestObservedIntegrationFactRichPayload proves a fully populated integration
@@ -140,6 +168,34 @@ func TestObservedIntegrationFactRichPayload(t *testing.T) {
 			t.Errorf("redaction %+v reason = %q, want %q", redaction, redaction.Reason, redactionReasonCredential)
 		}
 	}
+
+	canonical, err := NewCanonicalObservedIntegrationFact(testContext(), integration)
+	if err != nil {
+		t.Fatalf("NewCanonicalObservedIntegrationFact() error = %v", err)
+	}
+	if canonical.Kind != FactKindCanonicalObservedIntegration {
+		t.Fatalf("canonical.Kind = %q, want %q", canonical.Kind, FactKindCanonicalObservedIntegration)
+	}
+	if canonical.StableKey == fact.StableKey {
+		t.Fatalf("canonical StableKey = %q must differ from legacy StableKey", canonical.StableKey)
+	}
+	if !reflect.DeepEqual(canonical.Payload, fact.Payload) {
+		t.Errorf("canonical integration payload differs from legacy:\ncanonical: %#v\nlegacy:    %#v", canonical.Payload, fact.Payload)
+	}
+	if !reflect.DeepEqual(canonical.Redactions, fact.Redactions) {
+		t.Errorf("canonical integration redactions = %+v, want %+v", canonical.Redactions, fact.Redactions)
+	}
+	decoded, err := factschema.DecodeIncidentRoutingObservedIntegration(factschema.Envelope{
+		FactKind:      canonical.Kind,
+		SchemaVersion: canonical.SchemaVersion,
+		Payload:       canonical.Payload,
+	})
+	if err != nil {
+		t.Fatalf("DecodeIncidentRoutingObservedIntegration() error = %v", err)
+	}
+	if decoded.IntegrationID != "PI9" || decoded.Provider != ProviderPagerDuty || decoded.VendorName == nil || *decoded.VendorName != "Grafana" {
+		t.Errorf("decoded canonical integration = %+v", decoded)
+	}
 }
 
 // TestObservedConfigFactsRejectBadContext proves the observed-config
@@ -150,8 +206,14 @@ func TestObservedConfigFactsRejectBadContext(t *testing.T) {
 	if _, err := NewObservedServiceFact(EnvelopeContext{}, ConfigService{ID: "PSVC9"}); err == nil {
 		t.Error("NewObservedServiceFact accepted an empty envelope context")
 	}
+	if _, err := NewCanonicalObservedServiceFact(EnvelopeContext{}, ConfigService{ID: "PSVC9"}); err == nil {
+		t.Error("NewCanonicalObservedServiceFact accepted an empty envelope context")
+	}
 	if _, err := NewObservedIntegrationFact(EnvelopeContext{}, ConfigIntegration{ID: "PI9"}); err == nil {
 		t.Error("NewObservedIntegrationFact accepted an empty envelope context")
+	}
+	if _, err := NewCanonicalObservedIntegrationFact(EnvelopeContext{}, ConfigIntegration{ID: "PI9"}); err == nil {
+		t.Error("NewCanonicalObservedIntegrationFact accepted an empty envelope context")
 	}
 }
 

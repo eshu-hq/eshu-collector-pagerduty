@@ -29,11 +29,13 @@ func TestHandleAllowedServiceIDsTriggersServiceReadsWithoutFlag(t *testing.T) {
 		t.Fatalf("State = %q (class %q), want complete", result.State, summary.FailureClass)
 	}
 	grouped := factsByKind(result)
-	if len(grouped[pagerduty.FactKindObservedService]) != 1 {
-		t.Fatalf("observed service facts = %d, want 1", len(grouped[pagerduty.FactKindObservedService]))
+	if len(grouped[pagerduty.FactKindObservedService]) != 1 || len(grouped[pagerduty.FactKindCanonicalObservedService]) != 1 {
+		t.Fatalf("observed service facts = legacy %d canonical %d, want 1 each",
+			len(grouped[pagerduty.FactKindObservedService]), len(grouped[pagerduty.FactKindCanonicalObservedService]))
 	}
-	if len(grouped[pagerduty.FactKindObservedIntegration]) != 1 {
-		t.Fatalf("observed integration facts = %d, want 1", len(grouped[pagerduty.FactKindObservedIntegration]))
+	if len(grouped[pagerduty.FactKindObservedIntegration]) != 1 || len(grouped[pagerduty.FactKindCanonicalObservedIntegration]) != 1 {
+		t.Fatalf("observed integration facts = legacy %d canonical %d, want 1 each",
+			len(grouped[pagerduty.FactKindObservedIntegration]), len(grouped[pagerduty.FactKindCanonicalObservedIntegration]))
 	}
 	for _, req := range server.recorded() {
 		if req.Path == "/services" {

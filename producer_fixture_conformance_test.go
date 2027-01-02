@@ -24,7 +24,7 @@ const (
 )
 
 // TestProducerFixtureConformance proves deterministic, share-safe producer
-// fixture emission across all ten declared PagerDuty fact kinds in a single
+// fixture emission across all fifteen declared PagerDuty fact kinds in a single
 // end-to-end Handler.Handle run against a deterministic local HTTP server, and
 // verifies the committed fixture and SHA-256 pin against drift.
 func TestProducerFixtureConformance(t *testing.T) {
@@ -37,7 +37,7 @@ func TestProducerFixtureConformance(t *testing.T) {
 	baseHandler := newFixtureHandler(t, "basic")
 	// Serve the full basic account fixture while returning 403 on one optional
 	// service-dependency endpoint so a single live Handler.Handle run emits
-	// incident_routing.coverage_warning alongside the other nine fact kinds.
+	// incident_routing.coverage_warning alongside the other fourteen fact kinds.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/service_dependencies/technical_services/PSVC2" {
 			w.Header().Set("Content-Type", "application/json")

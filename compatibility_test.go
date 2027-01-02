@@ -17,7 +17,7 @@ const supportedCoreRange = ">=0.1.1 <0.2.0"
 
 // TestCompatibilityMatrixSupportedPair proves the pinned SDK v0.6.1 protocol,
 // manifest range, and payload schemas pass conformance end to end across all
-// ten declared fact kinds emitted through httptest.Server -> Handler.Handle.
+// fifteen declared fact kinds emitted through httptest.Server -> Handler.Handle.
 func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 	t.Parallel()
 
@@ -132,7 +132,7 @@ func TestCompatibilityMatrixRejectsInvalidPayloadSchema(t *testing.T) {
 }
 
 // TestCompatibilityMatrixEnforcesReservedCoreFactGrants proves that when the
-// host supplies ReservedFactKinds covering this collector's ten core kinds,
+// host supplies ReservedFactKinds covering this collector's fifteen core kinds,
 // conformance fails closed without trusted CoreFacts authorization, passes when
 // every reserved kind has matching trusted coverage, and fails closed if any
 // reserved kind loses coverage.

@@ -71,6 +71,36 @@ spec:
         - 1.0.0
       sourceConfidence:
         - reported
+    - kind: incident_routing.observed_service
+      payloadSchemaRef: incident_routing.observed_service
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
+    - kind: incident_routing.observed_integration
+      payloadSchemaRef: incident_routing.observed_integration
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
+    - kind: incident_routing.observed_escalation_policy
+      payloadSchemaRef: incident_routing.observed_escalation_policy
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
+    - kind: incident_routing.observed_schedule
+      payloadSchemaRef: incident_routing.observed_schedule
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
+    - kind: incident_routing.observed_service_dependency
+      payloadSchemaRef: incident_routing.observed_service_dependency
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
     - kind: incident_routing.coverage_warning
       payloadSchemaRef: incident_routing.coverage_warning
       schemaVersions:

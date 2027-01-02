@@ -68,36 +68,8 @@ func NewObservedEscalationPolicyFact(ctx EnvelopeContext, policy EscalationPolic
 	if policyID == "" {
 		return sdk.Fact{}, fmt.Errorf("pagerduty escalation policy id must not be blank")
 	}
-	var numLoops *int
-	if policy.NumLoops != nil && *policy.NumLoops >= 0 {
-		v := *policy.NumLoops
-		numLoops = &v
-	}
-	rules := make([]incidentv1.EscalationRule, 0, len(policy.Rules))
-	for _, r := range policy.Rules {
-		var delay *int
-		if r.EscalationDelayInMinutes != nil && *r.EscalationDelayInMinutes >= 0 {
-			v := *r.EscalationDelayInMinutes
-			delay = &v
-		}
-		targets := make([]incidentv1.EscalationTarget, 0, len(r.Targets))
-		for _, t := range r.Targets {
-			targetName := sanitizeDisplayName(t.Name)
-			if strings.TrimSpace(t.ID) == "" && targetName == "" {
-				continue
-			}
-			targets = append(targets, incidentv1.EscalationTarget{
-				TargetID:   optionalStringPtr(t.ID),
-				TargetType: optionalStringPtr(t.Type),
-				TargetName: optionalStringPtr(targetName),
-			})
-		}
-		rules = append(rules, incidentv1.EscalationRule{
-			RuleID:                   optionalStringPtr(r.ID),
-			EscalationDelayInMinutes: delay,
-			Targets:                  targets,
-		})
-	}
+	numLoops := nonNegativeIntPtr(policy.NumLoops)
+	rules := buildEscalationRules(policy.Rules)
 	sanitizedURL := strictSourceURI(policy.HTMLURL)
 	payload, err := factschema.EncodeIncidentRoutingObservedPagerDutyEscalationPolicy(incidentv1.ObservedPagerDutyEscalationPolicy{
 		Provider:            ProviderPagerDuty,
@@ -120,6 +92,39 @@ func NewObservedEscalationPolicyFact(ctx EnvelopeContext, policy EscalationPolic
 	return newFact(ctx, FactKindObservedEscalationPolicy, stableKey, payload, firstNonBlank(sanitizedURL, strictSourceURI(ctx.SourceURI)), policyID, nil)
 }
 
+// NewCanonicalObservedEscalationPolicyFact converts one live PagerDuty
+// escalation policy into the vendor-neutral
+// incident_routing.observed_escalation_policy fact.
+func NewCanonicalObservedEscalationPolicyFact(ctx EnvelopeContext, policy EscalationPolicy) (sdk.Fact, error) {
+	if err := validateEnvelopeContext(ctx); err != nil {
+		return sdk.Fact{}, err
+	}
+	policyID := strings.TrimSpace(policy.ID)
+	if policyID == "" {
+		return sdk.Fact{}, fmt.Errorf("pagerduty escalation policy id must not be blank")
+	}
+	sanitizedURL := strictSourceURI(policy.HTMLURL)
+	payload, err := factschema.EncodeIncidentRoutingObservedEscalationPolicy(incidentv1.ObservedEscalationPolicy{
+		Provider:            ProviderPagerDuty,
+		PolicyID:            policyID,
+		Name:                optionalStringPtr(policy.Name),
+		Description:         optionalStringPtr(policy.Description),
+		NumLoops:            nonNegativeIntPtr(policy.NumLoops),
+		TeamIDs:             referenceIDs(policy.Teams),
+		TeamNames:           referenceNames(policy.Teams),
+		ServiceIDs:          referenceIDs(policy.Services),
+		ServiceNames:        referenceNames(policy.Services),
+		Rules:               buildEscalationRules(policy.Rules),
+		SanitizedHTMLURL:    optionalStringPtr(sanitizedURL),
+		CollectorInstanceID: stringPtr(ctx.CollectorInstanceID),
+	})
+	if err != nil {
+		return sdk.Fact{}, fmt.Errorf("encode canonical observed escalation policy: %w", err)
+	}
+	stableKey := providerStableKey(FactKindCanonicalObservedEscalationPolicy, ctx.ScopeID, policyID)
+	return newFact(ctx, FactKindCanonicalObservedEscalationPolicy, stableKey, payload, firstNonBlank(sanitizedURL, strictSourceURI(ctx.SourceURI)), policyID, nil)
+}
+
 // NewObservedScheduleFact converts one live PagerDuty on-call schedule and its
 // active responder entries into an incident_routing.observed_pagerduty_schedule
 // fact. Responder entries carry user IDs and sanitized display names only.
@@ -131,6 +136,148 @@ func NewObservedScheduleFact(ctx EnvelopeContext, schedule Schedule) (sdk.Fact, 
 	if scheduleID == "" {
 		return sdk.Fact{}, fmt.Errorf("pagerduty schedule id must not be blank")
 	}
+	onCalls, policyIDs := buildScheduleOnCalls(schedule)
+	sanitizedURL := strictSourceURI(schedule.HTMLURL)
+	payload, err := factschema.EncodeIncidentRoutingObservedPagerDutySchedule(incidentv1.ObservedPagerDutySchedule{
+		Provider:            ProviderPagerDuty,
+		ScheduleID:          scheduleID,
+		Name:                optionalStringPtr(schedule.Name),
+		Description:         optionalStringPtr(schedule.Description),
+		TimeZone:            optionalStringPtr(schedule.TimeZone),
+		TeamIDs:             referenceIDs(schedule.Teams),
+		TeamNames:           referenceNames(schedule.Teams),
+		EscalationPolicyIDs: policyIDs,
+		CurrentOnCalls:      onCalls,
+		SanitizedHTMLURL:    optionalStringPtr(sanitizedURL),
+		CollectorInstanceID: stringPtr(ctx.CollectorInstanceID),
+	})
+	if err != nil {
+		return sdk.Fact{}, fmt.Errorf("encode observed schedule: %w", err)
+	}
+	stableKey := providerStableKey(FactKindObservedSchedule, ctx.ScopeID, scheduleID)
+	return newFact(ctx, FactKindObservedSchedule, stableKey, payload, firstNonBlank(sanitizedURL, strictSourceURI(ctx.SourceURI)), scheduleID, nil)
+}
+
+// NewCanonicalObservedScheduleFact converts one live PagerDuty on-call schedule
+// and its active responder entries into the vendor-neutral
+// incident_routing.observed_schedule fact.
+func NewCanonicalObservedScheduleFact(ctx EnvelopeContext, schedule Schedule) (sdk.Fact, error) {
+	if err := validateEnvelopeContext(ctx); err != nil {
+		return sdk.Fact{}, err
+	}
+	scheduleID := strings.TrimSpace(schedule.ID)
+	if scheduleID == "" {
+		return sdk.Fact{}, fmt.Errorf("pagerduty schedule id must not be blank")
+	}
+	onCalls, policyIDs := buildScheduleOnCalls(schedule)
+	sanitizedURL := strictSourceURI(schedule.HTMLURL)
+	payload, err := factschema.EncodeIncidentRoutingObservedSchedule(incidentv1.ObservedSchedule{
+		Provider:            ProviderPagerDuty,
+		ScheduleID:          scheduleID,
+		Name:                optionalStringPtr(schedule.Name),
+		Description:         optionalStringPtr(schedule.Description),
+		TimeZone:            optionalStringPtr(schedule.TimeZone),
+		TeamIDs:             referenceIDs(schedule.Teams),
+		TeamNames:           referenceNames(schedule.Teams),
+		EscalationPolicyIDs: policyIDs,
+		CurrentOnCalls:      onCalls,
+		SanitizedHTMLURL:    optionalStringPtr(sanitizedURL),
+		CollectorInstanceID: stringPtr(ctx.CollectorInstanceID),
+	})
+	if err != nil {
+		return sdk.Fact{}, fmt.Errorf("encode canonical observed schedule: %w", err)
+	}
+	stableKey := providerStableKey(FactKindCanonicalObservedSchedule, ctx.ScopeID, scheduleID)
+	return newFact(ctx, FactKindCanonicalObservedSchedule, stableKey, payload, firstNonBlank(sanitizedURL, strictSourceURI(ctx.SourceURI)), scheduleID, nil)
+}
+
+// NewObservedServiceDependencyFact converts one live PagerDuty service
+// dependency relationship into an
+// incident_routing.observed_pagerduty_service_dependency fact.
+func NewObservedServiceDependencyFact(ctx EnvelopeContext, dep ServiceDependency) (sdk.Fact, error) {
+	depID, dependentID, supportingID, err := validateServiceDependency(ctx, dep)
+	if err != nil {
+		return sdk.Fact{}, err
+	}
+	payload, err := factschema.EncodeIncidentRoutingObservedPagerDutyServiceDependency(incidentv1.ObservedPagerDutyServiceDependency{
+		Provider:              ProviderPagerDuty,
+		DependencyID:          depID,
+		DependencyType:        optionalStringPtr(dep.DependencyType),
+		DependentServiceID:    dependentID,
+		DependentServiceType:  optionalStringPtr(dep.DependentServiceType),
+		DependentServiceName:  optionalStringPtr(dep.DependentServiceName),
+		SupportingServiceID:   supportingID,
+		SupportingServiceType: optionalStringPtr(dep.SupportingServiceType),
+		SupportingServiceName: optionalStringPtr(dep.SupportingServiceName),
+		CollectorInstanceID:   stringPtr(ctx.CollectorInstanceID),
+	})
+	if err != nil {
+		return sdk.Fact{}, fmt.Errorf("encode observed service dependency: %w", err)
+	}
+	stableKey := providerStableKey(FactKindObservedServiceDependency, ctx.ScopeID, depID)
+	return newFact(ctx, FactKindObservedServiceDependency, stableKey, payload, ctx.SourceURI, depID, nil)
+}
+
+// NewCanonicalObservedServiceDependencyFact converts one live PagerDuty service
+// dependency relationship into the vendor-neutral
+// incident_routing.observed_service_dependency fact.
+func NewCanonicalObservedServiceDependencyFact(ctx EnvelopeContext, dep ServiceDependency) (sdk.Fact, error) {
+	depID, dependentID, supportingID, err := validateServiceDependency(ctx, dep)
+	if err != nil {
+		return sdk.Fact{}, err
+	}
+	payload, err := factschema.EncodeIncidentRoutingObservedServiceDependency(incidentv1.ObservedServiceDependency{
+		Provider:              ProviderPagerDuty,
+		DependencyID:          depID,
+		DependencyType:        optionalStringPtr(dep.DependencyType),
+		DependentServiceID:    dependentID,
+		DependentServiceType:  optionalStringPtr(dep.DependentServiceType),
+		DependentServiceName:  optionalStringPtr(dep.DependentServiceName),
+		SupportingServiceID:   supportingID,
+		SupportingServiceType: optionalStringPtr(dep.SupportingServiceType),
+		SupportingServiceName: optionalStringPtr(dep.SupportingServiceName),
+		CollectorInstanceID:   stringPtr(ctx.CollectorInstanceID),
+	})
+	if err != nil {
+		return sdk.Fact{}, fmt.Errorf("encode canonical observed service dependency: %w", err)
+	}
+	stableKey := providerStableKey(FactKindCanonicalObservedServiceDependency, ctx.ScopeID, depID)
+	return newFact(ctx, FactKindCanonicalObservedServiceDependency, stableKey, payload, ctx.SourceURI, depID, nil)
+}
+
+func nonNegativeIntPtr(value *int) *int {
+	if value == nil || *value < 0 {
+		return nil
+	}
+	v := *value
+	return &v
+}
+
+func buildEscalationRules(src []EscalationRule) []incidentv1.EscalationRule {
+	rules := make([]incidentv1.EscalationRule, 0, len(src))
+	for _, r := range src {
+		targets := make([]incidentv1.EscalationTarget, 0, len(r.Targets))
+		for _, t := range r.Targets {
+			targetName := sanitizeDisplayName(t.Name)
+			if strings.TrimSpace(t.ID) == "" && targetName == "" {
+				continue
+			}
+			targets = append(targets, incidentv1.EscalationTarget{
+				TargetID:   optionalStringPtr(t.ID),
+				TargetType: optionalStringPtr(t.Type),
+				TargetName: optionalStringPtr(targetName),
+			})
+		}
+		rules = append(rules, incidentv1.EscalationRule{
+			RuleID:                   optionalStringPtr(r.ID),
+			EscalationDelayInMinutes: nonNegativeIntPtr(r.EscalationDelayInMinutes),
+			Targets:                  targets,
+		})
+	}
+	return rules
+}
+
+func buildScheduleOnCalls(schedule Schedule) ([]incidentv1.OnCallEntry, []string) {
 	policyIDs := referenceIDs(schedule.EscalationPolicies)
 	onCalls := make([]incidentv1.OnCallEntry, 0, len(schedule.CurrentOnCalls))
 	for _, oc := range schedule.CurrentOnCalls {
@@ -156,61 +303,24 @@ func NewObservedScheduleFact(ctx EnvelopeContext, schedule Schedule) (sdk.Fact, 
 			End:                optionalStringPtr(timeString(oc.End)),
 		})
 	}
-	sanitizedURL := strictSourceURI(schedule.HTMLURL)
-	payload, err := factschema.EncodeIncidentRoutingObservedPagerDutySchedule(incidentv1.ObservedPagerDutySchedule{
-		Provider:            ProviderPagerDuty,
-		ScheduleID:          scheduleID,
-		Name:                optionalStringPtr(schedule.Name),
-		Description:         optionalStringPtr(schedule.Description),
-		TimeZone:            optionalStringPtr(schedule.TimeZone),
-		TeamIDs:             referenceIDs(schedule.Teams),
-		TeamNames:           referenceNames(schedule.Teams),
-		EscalationPolicyIDs: dedupeStrings(policyIDs),
-		CurrentOnCalls:      onCalls,
-		SanitizedHTMLURL:    optionalStringPtr(sanitizedURL),
-		CollectorInstanceID: stringPtr(ctx.CollectorInstanceID),
-	})
-	if err != nil {
-		return sdk.Fact{}, fmt.Errorf("encode observed schedule: %w", err)
-	}
-	stableKey := providerStableKey(FactKindObservedSchedule, ctx.ScopeID, scheduleID)
-	return newFact(ctx, FactKindObservedSchedule, stableKey, payload, firstNonBlank(sanitizedURL, strictSourceURI(ctx.SourceURI)), scheduleID, nil)
+	return onCalls, dedupeStrings(policyIDs)
 }
 
-// NewObservedServiceDependencyFact converts one live PagerDuty service
-// dependency relationship into an
-// incident_routing.observed_pagerduty_service_dependency fact.
-func NewObservedServiceDependencyFact(ctx EnvelopeContext, dep ServiceDependency) (sdk.Fact, error) {
+func validateServiceDependency(ctx EnvelopeContext, dep ServiceDependency) (string, string, string, error) {
 	if err := validateEnvelopeContext(ctx); err != nil {
-		return sdk.Fact{}, err
+		return "", "", "", err
 	}
 	depID := strings.TrimSpace(dep.ID)
 	if depID == "" {
-		return sdk.Fact{}, fmt.Errorf("pagerduty service dependency id must not be blank")
+		return "", "", "", fmt.Errorf("pagerduty service dependency id must not be blank")
 	}
 	dependentID := strings.TrimSpace(dep.DependentServiceID)
 	if dependentID == "" {
-		return sdk.Fact{}, fmt.Errorf("pagerduty service dependency dependent_service_id must not be blank")
+		return "", "", "", fmt.Errorf("pagerduty service dependency dependent_service_id must not be blank")
 	}
 	supportingID := strings.TrimSpace(dep.SupportingServiceID)
 	if supportingID == "" {
-		return sdk.Fact{}, fmt.Errorf("pagerduty service dependency supporting_service_id must not be blank")
+		return "", "", "", fmt.Errorf("pagerduty service dependency supporting_service_id must not be blank")
 	}
-	payload, err := factschema.EncodeIncidentRoutingObservedPagerDutyServiceDependency(incidentv1.ObservedPagerDutyServiceDependency{
-		Provider:              ProviderPagerDuty,
-		DependencyID:          depID,
-		DependencyType:        optionalStringPtr(dep.DependencyType),
-		DependentServiceID:    dependentID,
-		DependentServiceType:  optionalStringPtr(dep.DependentServiceType),
-		DependentServiceName:  optionalStringPtr(dep.DependentServiceName),
-		SupportingServiceID:   supportingID,
-		SupportingServiceType: optionalStringPtr(dep.SupportingServiceType),
-		SupportingServiceName: optionalStringPtr(dep.SupportingServiceName),
-		CollectorInstanceID:   stringPtr(ctx.CollectorInstanceID),
-	})
-	if err != nil {
-		return sdk.Fact{}, fmt.Errorf("encode observed service dependency: %w", err)
-	}
-	stableKey := providerStableKey(FactKindObservedServiceDependency, ctx.ScopeID, depID)
-	return newFact(ctx, FactKindObservedServiceDependency, stableKey, payload, ctx.SourceURI, depID, nil)
+	return depID, dependentID, supportingID, nil
 }
