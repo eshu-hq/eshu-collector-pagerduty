@@ -39,6 +39,11 @@ func FactKinds() []string {
 		pagerduty.FactKindObservedEscalationPolicy,
 		pagerduty.FactKindObservedSchedule,
 		pagerduty.FactKindObservedServiceDependency,
+		pagerduty.FactKindCanonicalObservedService,
+		pagerduty.FactKindCanonicalObservedIntegration,
+		pagerduty.FactKindCanonicalObservedEscalationPolicy,
+		pagerduty.FactKindCanonicalObservedSchedule,
+		pagerduty.FactKindCanonicalObservedServiceDependency,
 		pagerduty.FactKindCoverageWarning,
 	}
 }

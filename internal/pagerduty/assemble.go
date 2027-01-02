@@ -14,8 +14,9 @@ import (
 // its lifecycle events, its alerts, then its related change events; standalone
 // change events (deduped against incident-related change events); observed
 // services (technical and business), observed integrations, escalation
-// policies, schedules, service dependencies; then incident-collection warnings
-// and configuration warnings.
+// policies, schedules, and service dependencies (each emitted in both the
+// legacy observed_pagerduty_* and vendor-neutral canonical observed_* kinds);
+// then incident-collection warnings and configuration warnings.
 //
 // A fact whose kind and stable key repeat an earlier fact is dropped and the
 // first occurrence wins.
@@ -42,9 +43,9 @@ func BuildFacts(ctx EnvelopeContext, result CollectionResult, configResult Confi
 	builder := factBuilder{seen: map[string]struct{}{}}
 	builder.facts = make([]sdk.Fact, 0,
 		len(result.Incidents)+len(result.StandaloneChangeEvents)+
-			len(configResult.Services)+len(configResult.Integrations)+
-			len(configResult.EscalationPolicies)+len(configResult.Schedules)+
-			len(configResult.ServiceDependencies)+
+			2*(len(configResult.Services)+len(configResult.Integrations)+
+				len(configResult.EscalationPolicies)+len(configResult.Schedules)+
+				len(configResult.ServiceDependencies))+
 			len(result.Warnings)+len(configResult.Warnings))
 
 	for _, incident := range result.Incidents {
@@ -76,18 +77,23 @@ func BuildFacts(ctx EnvelopeContext, result CollectionResult, configResult Confi
 	}
 	for _, service := range configResult.Services {
 		builder.add(NewObservedServiceFact(ctx, service))
+		builder.add(NewCanonicalObservedServiceFact(ctx, service))
 	}
 	for _, integration := range configResult.Integrations {
 		builder.add(NewObservedIntegrationFact(ctx, integration))
+		builder.add(NewCanonicalObservedIntegrationFact(ctx, integration))
 	}
 	for _, policy := range configResult.EscalationPolicies {
 		builder.add(NewObservedEscalationPolicyFact(ctx, policy))
+		builder.add(NewCanonicalObservedEscalationPolicyFact(ctx, policy))
 	}
 	for _, schedule := range configResult.Schedules {
 		builder.add(NewObservedScheduleFact(ctx, schedule))
+		builder.add(NewCanonicalObservedScheduleFact(ctx, schedule))
 	}
 	for _, dep := range configResult.ServiceDependencies {
 		builder.add(NewObservedServiceDependencyFact(ctx, dep))
+		builder.add(NewCanonicalObservedServiceDependencyFact(ctx, dep))
 	}
 	for _, warning := range result.Warnings {
 		builder.add(NewCoverageWarningFact(ctx, warning))

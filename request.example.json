@@ -66,6 +66,31 @@
         "source_confidence": ["reported"]
       },
       {
+        "kind": "incident_routing.observed_service",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident_routing.observed_integration",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident_routing.observed_escalation_policy",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident_routing.observed_schedule",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
+        "kind": "incident_routing.observed_service_dependency",
+        "schema_versions": ["1.0.0"],
+        "source_confidence": ["reported"]
+      },
+      {
         "kind": "incident_routing.coverage_warning",
         "schema_versions": ["1.0.0"],
         "source_confidence": ["reported"]

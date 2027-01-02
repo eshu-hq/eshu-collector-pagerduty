@@ -101,6 +101,69 @@ func NewObservedServiceFact(ctx EnvelopeContext, service ConfigService) (sdk.Fac
 	return newFact(ctx, FactKindObservedService, stableKey, payload, sourceURI, service.ID, nil)
 }
 
+// NewCanonicalObservedServiceFact converts one live PagerDuty service into the
+// vendor-neutral incident_routing.observed_service fact.
+func NewCanonicalObservedServiceFact(ctx EnvelopeContext, service ConfigService) (sdk.Fact, error) {
+	if err := validateEnvelopeContext(ctx); err != nil {
+		return sdk.Fact{}, err
+	}
+	serviceID := strings.TrimSpace(service.ID)
+	if serviceID == "" {
+		return sdk.Fact{}, fmt.Errorf("pagerduty observed service id must not be blank")
+	}
+	serviceName := firstNonBlank(service.Name, service.Summary)
+	serviceType := strings.TrimSpace(service.ServiceType)
+	if serviceType == "" {
+		serviceType = ServiceTypeTechnical
+	}
+	pointOfContact := sanitizePointOfContact(service.PointOfContact)
+	nameFingerprint := configFingerprint(firstNonBlank(service.Summary, service.Name))
+	redactionState := "none"
+	if nameFingerprint != "" {
+		redactionState = "applied"
+	}
+	sourceURI := firstNonBlank(service.HTMLURL, ctx.SourceURI)
+	teamIDs := referenceIDs(service.Teams)
+	teamNames := referenceNames(service.Teams)
+	payload, err := factschema.EncodeIncidentRoutingObservedService(incidentv1.ObservedService{
+		Provider:                  ProviderPagerDuty,
+		SourceClass:               ConfigSourceClassObserved,
+		SourceKind:                ConfigSourceKindPagerDutyAPI,
+		Outcome:                   "observed",
+		ResourceClass:             ConfigResourceClassService,
+		ProviderObjectID:          serviceID,
+		ScopeID:                   ctx.ScopeID,
+		DeclaredMatchState:        ConfigMatchStateNotCompared,
+		RedactionState:            redactionState,
+		ServiceID:                 serviceID,
+		Name:                      optionalStringPtr(serviceName),
+		Description:               optionalStringPtr(service.Description),
+		ServiceType:               optionalStringPtr(serviceType),
+		PointOfContact:            optionalStringPtr(pointOfContact),
+		Status:                    optionalStringPtr(service.Status),
+		AlertCreation:             optionalStringPtr(service.AlertCreation),
+		EscalationPolicyReference: optionalStringPtr(service.Escalation.ID),
+		EscalationPolicyID:        optionalStringPtr(service.Escalation.ID),
+		EscalationPolicyName:      optionalStringPtr(service.Escalation.Summary),
+		TeamReferences:            teamIDs,
+		TeamIDs:                   teamIDs,
+		TeamNames:                 teamNames,
+		NameFingerprint:           optionalStringPtr(nameFingerprint),
+		CreatedAt:                 optionalStringPtr(timeString(service.CreatedAt)),
+		UpdatedAt:                 optionalStringPtr(timeString(service.UpdatedAt)),
+		Disabled:                  trueBoolPtr(service.Disabled),
+		Deleted:                   trueBoolPtr(service.Deleted),
+		SourceURL:                 optionalStringPtr(safeSourceURI(sourceURI)),
+		SanitizedHTMLURL:          optionalStringPtr(strictSourceURI(service.HTMLURL)),
+		CollectorInstanceID:       stringPtr(ctx.CollectorInstanceID),
+	})
+	if err != nil {
+		return sdk.Fact{}, fmt.Errorf("encode canonical observed service: %w", err)
+	}
+	stableKey := providerStableKey(FactKindCanonicalObservedService, ctx.ScopeID, service.ID)
+	return newFact(ctx, FactKindCanonicalObservedService, stableKey, payload, sourceURI, service.ID, nil)
+}
+
 // NewObservedIntegrationFact converts one live PagerDuty service integration
 // into an incident_routing.observed_pagerduty_integration fact. The
 // integration and routing keys never reach the payload; the fact records only
@@ -184,6 +247,71 @@ func NewObservedIntegrationFact(ctx EnvelopeContext, integration ConfigIntegrati
 		redactions = append(redactions, sdk.Redaction{Field: field, Reason: redactionReasonCredential})
 	}
 	return newFact(ctx, FactKindObservedIntegration, stableKey, payload, sourceURI, integration.ID, redactions)
+}
+
+// NewCanonicalObservedIntegrationFact converts one live PagerDuty service
+// integration into the vendor-neutral incident_routing.observed_integration
+// fact. Integration and routing keys never reach the payload.
+func NewCanonicalObservedIntegrationFact(ctx EnvelopeContext, integration ConfigIntegration) (sdk.Fact, error) {
+	if err := validateEnvelopeContext(ctx); err != nil {
+		return sdk.Fact{}, err
+	}
+	integrationID := strings.TrimSpace(integration.ID)
+	if integrationID == "" {
+		return sdk.Fact{}, fmt.Errorf("pagerduty observed integration id must not be blank")
+	}
+	integrationName := sanitizeIntegrationText(firstNonBlank(integration.Name, integration.SanitizedSummary))
+	sanitizedSummary := sanitizeIntegrationText(firstNonBlank(integration.SanitizedSummary, integration.Name))
+	nameFingerprint := strings.TrimSpace(integration.NameFingerprint)
+	if nameFingerprint == "" {
+		nameFingerprint = configFingerprint(firstNonBlank(integration.Summary, integration.Name))
+	}
+	redactionState := "none"
+	if nameFingerprint != "" || integration.RoutingKeyRedacted {
+		redactionState = "applied"
+	}
+	sourceURI := firstNonBlank(integration.HTMLURL, ctx.SourceURI)
+	payload, err := factschema.EncodeIncidentRoutingObservedIntegration(incidentv1.ObservedIntegration{
+		Provider:            ProviderPagerDuty,
+		SourceClass:         ConfigSourceClassObserved,
+		SourceKind:          ConfigSourceKindPagerDutyAPI,
+		Outcome:             "observed",
+		ResourceClass:       ConfigResourceClassServiceIntegration,
+		ProviderObjectID:    integrationID,
+		ScopeID:             ctx.ScopeID,
+		DeclaredMatchState:  ConfigMatchStateNotCompared,
+		RedactionState:      redactionState,
+		IntegrationID:       integrationID,
+		Name:                optionalStringPtr(integrationName),
+		ServiceReference:    optionalStringPtr(integration.ServiceID),
+		ServiceName:         optionalStringPtr(integration.ServiceName),
+		IntegrationType:     optionalStringPtr(integration.Type),
+		VendorReference:     optionalStringPtr(integration.VendorID),
+		VendorID:            optionalStringPtr(integration.VendorID),
+		VendorName:          optionalStringPtr(integration.VendorName),
+		SanitizedSummary:    optionalStringPtr(sanitizedSummary),
+		RoutingKeyRedacted:  trueBoolPtr(integration.RoutingKeyRedacted),
+		NameFingerprint:     optionalStringPtr(nameFingerprint),
+		CreatedAt:           optionalStringPtr(timeString(integration.CreatedAt)),
+		UpdatedAt:           optionalStringPtr(timeString(integration.UpdatedAt)),
+		Disabled:            trueBoolPtr(integration.Disabled),
+		Deleted:             trueBoolPtr(integration.Deleted),
+		SourceURL:           optionalStringPtr(safeSourceURI(sourceURI)),
+		CollectorInstanceID: stringPtr(ctx.CollectorInstanceID),
+	})
+	if err != nil {
+		return sdk.Fact{}, fmt.Errorf("encode canonical observed integration: %w", err)
+	}
+	stableKey := providerStableKey(
+		FactKindCanonicalObservedIntegration,
+		ctx.ScopeID,
+		firstNonBlank(integration.ServiceID, "service")+":"+integration.ID,
+	)
+	var redactions []sdk.Redaction
+	for _, field := range integration.RedactedFields {
+		redactions = append(redactions, sdk.Redaction{Field: field, Reason: redactionReasonCredential})
+	}
+	return newFact(ctx, FactKindCanonicalObservedIntegration, stableKey, payload, sourceURI, integration.ID, redactions)
 }
 
 // NewCoverageWarningFact converts one live-config warning into an

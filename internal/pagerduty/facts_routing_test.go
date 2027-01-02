@@ -4,6 +4,7 @@
 package pagerduty
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +134,57 @@ func TestNewObservedEscalationPolicyFactRoundTripAndValidation(t *testing.T) {
 	if _, err := NewObservedEscalationPolicyFact(ctx, EscalationPolicy{}); err == nil {
 		t.Error("expected error for blank policy id")
 	}
+
+	canonical, err := NewCanonicalObservedEscalationPolicyFact(ctx, EscalationPolicy{
+		ID:          "PEP1",
+		Name:        "Checkout Escalation",
+		Description: "Primary chain",
+		NumLoops:    &loops,
+		Teams:       []Reference{{ID: "PT1", Summary: "Checkout"}},
+		Services:    []Reference{{ID: "PS1", Summary: "checkout-api"}},
+		Rules: []EscalationRule{
+			{
+				ID:                       "PR1",
+				EscalationDelayInMinutes: &delay,
+				Targets: []EscalationTarget{
+					{ID: "PSCHED1", Type: "schedule_reference", Name: "Primary"},
+					{ID: "PU1", Type: "user_reference", Name: "Alice (canary@private.example)"},
+					{},
+				},
+			},
+			{
+				ID:                       "PR2",
+				EscalationDelayInMinutes: &neg,
+			},
+		},
+		HTMLURL: "https://example.invalid/escalation_policies/PEP1?token=secret&view=1#top",
+	})
+	if err != nil {
+		t.Fatalf("NewCanonicalObservedEscalationPolicyFact() error = %v", err)
+	}
+	if canonical.Kind != FactKindCanonicalObservedEscalationPolicy || canonical.StableKey == fact.StableKey {
+		t.Fatalf("canonical policy kind/key = %q/%q, legacy key = %q", canonical.Kind, canonical.StableKey, fact.StableKey)
+	}
+	if !reflect.DeepEqual(canonical.Payload, fact.Payload) {
+		t.Errorf("canonical escalation policy payload differs from legacy")
+	}
+	canonicalDecoded, err := factschema.DecodeIncidentRoutingObservedEscalationPolicy(factschema.Envelope{
+		FactKind:      canonical.Kind,
+		SchemaVersion: canonical.SchemaVersion,
+		Payload:       canonical.Payload,
+	})
+	if err != nil {
+		t.Fatalf("DecodeIncidentRoutingObservedEscalationPolicy() error = %v", err)
+	}
+	if canonicalDecoded.PolicyID != "PEP1" || len(canonicalDecoded.Rules) != 2 {
+		t.Fatalf("decoded canonical policy = %+v", canonicalDecoded)
+	}
+	if _, err := NewCanonicalObservedEscalationPolicyFact(EnvelopeContext{}, EscalationPolicy{ID: "PEP1"}); err == nil {
+		t.Error("expected canonical error for empty context")
+	}
+	if _, err := NewCanonicalObservedEscalationPolicyFact(ctx, EscalationPolicy{}); err == nil {
+		t.Error("expected canonical error for blank policy id")
+	}
 }
 
 func TestNewObservedScheduleFactRoundTripAndValidation(t *testing.T) {
@@ -199,6 +251,58 @@ func TestNewObservedScheduleFactRoundTripAndValidation(t *testing.T) {
 	if _, err := NewObservedScheduleFact(ctx, Schedule{}); err == nil {
 		t.Error("expected error for blank schedule id")
 	}
+
+	canonical, err := NewCanonicalObservedScheduleFact(ctx, Schedule{
+		ID:                 "PSCHED1",
+		Name:               "Checkout Primary",
+		Description:        "24/7 rotation",
+		TimeZone:           "America/New_York",
+		Teams:              []Reference{{ID: "PT1", Summary: "Checkout"}},
+		EscalationPolicies: []Reference{{ID: "PEP1"}},
+		CurrentOnCalls: []OnCallEntry{
+			{
+				UserID:             "PU1",
+				DisplayName:        "Alice Smith (+1-555-0199, canary@private.example, sms-canary)",
+				EscalationLevel:    1,
+				EscalationPolicyID: "PEP2",
+				Start:              start,
+				End:                end,
+			},
+			{
+				UserID:          "PU2",
+				DisplayName:     "Bob",
+				EscalationLevel: 0,
+			},
+			{},
+		},
+		HTMLURL: "https://example.invalid/schedules/PSCHED1?view=calendar&wh=abc#now",
+	})
+	if err != nil {
+		t.Fatalf("NewCanonicalObservedScheduleFact() error = %v", err)
+	}
+	if canonical.Kind != FactKindCanonicalObservedSchedule || canonical.StableKey == fact.StableKey {
+		t.Fatalf("canonical schedule kind/key = %q/%q, legacy key = %q", canonical.Kind, canonical.StableKey, fact.StableKey)
+	}
+	if !reflect.DeepEqual(canonical.Payload, fact.Payload) {
+		t.Errorf("canonical schedule payload differs from legacy")
+	}
+	canonicalDecoded, err := factschema.DecodeIncidentRoutingObservedSchedule(factschema.Envelope{
+		FactKind:      canonical.Kind,
+		SchemaVersion: canonical.SchemaVersion,
+		Payload:       canonical.Payload,
+	})
+	if err != nil {
+		t.Fatalf("DecodeIncidentRoutingObservedSchedule() error = %v", err)
+	}
+	if canonicalDecoded.ScheduleID != "PSCHED1" || len(canonicalDecoded.CurrentOnCalls) != 2 {
+		t.Fatalf("decoded canonical schedule = %+v", canonicalDecoded)
+	}
+	if _, err := NewCanonicalObservedScheduleFact(EnvelopeContext{}, Schedule{ID: "S1"}); err == nil {
+		t.Error("expected canonical error for empty context")
+	}
+	if _, err := NewCanonicalObservedScheduleFact(ctx, Schedule{}); err == nil {
+		t.Error("expected canonical error for blank schedule id")
+	}
 }
 
 func TestNewObservedServiceDependencyFactRoundTripAndValidation(t *testing.T) {
@@ -241,6 +345,40 @@ func TestNewObservedServiceDependencyFactRoundTripAndValidation(t *testing.T) {
 	}
 	if _, err := NewObservedServiceDependencyFact(ctx, ServiceDependency{ID: "D1", DependentServiceID: "A"}); err == nil {
 		t.Error("expected error for blank supporting service id")
+	}
+
+	canonical, err := NewCanonicalObservedServiceDependencyFact(ctx, ServiceDependency{
+		ID:                    "PDEP1",
+		DependencyType:        "business_service_dependency",
+		DependentServiceID:    "PBIZ1",
+		DependentServiceType:  ServiceTypeBusiness,
+		DependentServiceName:  "Online Checkout",
+		SupportingServiceID:   "PSVC1",
+		SupportingServiceType: ServiceTypeTechnical,
+		SupportingServiceName: "checkout-api",
+	})
+	if err != nil {
+		t.Fatalf("NewCanonicalObservedServiceDependencyFact() error = %v", err)
+	}
+	if canonical.Kind != FactKindCanonicalObservedServiceDependency || canonical.StableKey == fact.StableKey {
+		t.Fatalf("canonical dependency kind/key = %q/%q, legacy key = %q", canonical.Kind, canonical.StableKey, fact.StableKey)
+	}
+	if !reflect.DeepEqual(canonical.Payload, fact.Payload) {
+		t.Errorf("canonical dependency payload differs from legacy")
+	}
+	canonicalDecoded, err := factschema.DecodeIncidentRoutingObservedServiceDependency(factschema.Envelope{
+		FactKind:      canonical.Kind,
+		SchemaVersion: canonical.SchemaVersion,
+		Payload:       canonical.Payload,
+	})
+	if err != nil {
+		t.Fatalf("DecodeIncidentRoutingObservedServiceDependency() error = %v", err)
+	}
+	if canonicalDecoded.DependencyID != "PDEP1" || canonicalDecoded.DependentServiceID != "PBIZ1" || canonicalDecoded.SupportingServiceID != "PSVC1" {
+		t.Fatalf("decoded canonical dependency = %+v", canonicalDecoded)
+	}
+	if _, err := NewCanonicalObservedServiceDependencyFact(EnvelopeContext{}, ServiceDependency{ID: "D1", DependentServiceID: "A", SupportingServiceID: "B"}); err == nil {
+		t.Error("expected canonical error for empty context")
 	}
 }
 

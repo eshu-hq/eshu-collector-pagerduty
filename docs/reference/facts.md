@@ -1,8 +1,8 @@
 # Facts reference
 
-## The ten kinds of fact
+## The fifteen kinds of fact
 
-This table mirrors `emittedFacts` in [manifest.yaml](../../manifest.yaml). If you change one side, update the other side together. Each kind carries schema `1.0.0` and confidence `reported`, because PagerDuty reported the values directly.
+This table mirrors `emittedFacts` in [manifest.yaml](../../manifest.yaml). If you change one side, update the other side together. Each kind carries schema `1.0.0` and confidence `reported`, because PagerDuty reported the values directly. Each observed routing resource is dual-emitted under both its legacy PagerDuty-specific kind (`incident_routing.observed_pagerduty_*`) and its vendor-neutral canonical kind (`incident_routing.observed_*`).
 
 | Kind | One of these records… | PagerDuty read behind it |
 | --- | --- | --- |
@@ -15,6 +15,11 @@ This table mirrors `emittedFacts` in [manifest.yaml](../../manifest.yaml). If yo
 | `incident_routing.observed_pagerduty_escalation_policy` | a live escalation policy with rules and display-name-only targets | `GET /escalation_policies`, `GET /teams` |
 | `incident_routing.observed_pagerduty_schedule` | a live on-call schedule with current responder display names and user IDs only (never phone, SMS, or private email) | `GET /schedules`, `GET /oncalls`, `GET /teams` |
 | `incident_routing.observed_pagerduty_service_dependency` | a live business-to-technical or technical-to-technical service dependency | `GET /service_dependencies/technical_services/{id}`, `GET /service_dependencies/business_services/{id}` |
+| `incident_routing.observed_service` | vendor-neutral canonical mirror of an observed technical or business service | `GET /services`, `GET /services/{id}`, `GET /business_services` |
+| `incident_routing.observed_integration` | vendor-neutral canonical mirror of an observed service integration (`integration_key` and `routing_key` strictly redacted) | `GET /services/{id}/integrations`, cached `GET /vendors` |
+| `incident_routing.observed_escalation_policy` | vendor-neutral canonical mirror of an observed escalation policy | `GET /escalation_policies`, `GET /teams` |
+| `incident_routing.observed_schedule` | vendor-neutral canonical mirror of an observed on-call schedule | `GET /schedules`, `GET /oncalls`, `GET /teams` |
+| `incident_routing.observed_service_dependency` | vendor-neutral canonical mirror of an observed service dependency | `GET /service_dependencies/technical_services/{id}`, `GET /service_dependencies/business_services/{id}` |
 | `incident_routing.coverage_warning` | a bound hit, deadline skip, rate-limited or hidden/missing resource, or unusable record | whichever read above came up short |
 
 No result, status, metric, or log line carries a provider response body, API token, `integration_key`, `routing_key`, webhook secret, alert body credential, user phone/SMS/private email, or credentialed URL. What travels is bounded structural metadata, incident evidence, and bounded failure vocabulary.
@@ -26,7 +31,7 @@ Exact pins from [go.mod](../../go.mod), with no `replace` directives:
 | Module | Pin |
 | --- | --- |
 | `github.com/eshu-hq/eshu-sdk/collector` | `v0.6.1` |
-| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.4.0` |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.5.0` |
 | `github.com/eshu-hq/eshu-sdk/otel` | `v0.1.0` |
 | `github.com/eshu-hq/eshu-sdk/runtimecontract` | `v0.6.1` |
 | `go.opentelemetry.io/otel` | `v1.48.0` |

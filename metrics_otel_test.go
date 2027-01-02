@@ -125,7 +125,7 @@ func TestMetricsBindMeterExportsAllNineSeries(t *testing.T) {
 
 	m.ObserveClaim(Summary{
 		State:         sdk.ResultComplete,
-		FactsByKind:   map[string]int{"incident.record": 2, "incident.alert": 1, "bogus.kind": 5},
+		FactsByKind:   map[string]int{"incident.record": 2, "incident.alert": 1, "incident_routing.observed_service": 3, "bogus.kind": 5},
 		PagesFetched:  3,
 		WarningCount:  1,
 		Redactions:    2,
@@ -171,14 +171,21 @@ func TestMetricsBindMeterExportsAllNineSeries(t *testing.T) {
 	// Bounded labels: the hostile operation string records as "unknown",
 	// and a fact kind outside FactKinds() records as "unknown" too
 	// (closed-set allowlists for state, status_class, and kind).
+	sawCanonicalKind := false
 	for _, c := range tel.Counters {
 		if c.Name == MetricsPrefix+"api_requests_total" && c.Labels["operation"] != "list_incidents" &&
 			c.Labels["operation"] != "list_services" && c.Labels["operation"] != "unknown" {
 			t.Errorf("unbounded operation label %q", c.Labels["operation"])
 		}
+		if c.Name == MetricsPrefix+"facts_emitted_total" && c.Labels["kind"] == "incident_routing.observed_service" {
+			sawCanonicalKind = true
+		}
 		if c.Labels["kind"] == "bogus.kind" {
 			t.Errorf("non-manifest kind label leaked into telemetry: %+v", c)
 		}
+	}
+	if !sawCanonicalKind {
+		t.Error("Result.Telemetry facts_emitted_total missing canonical kind incident_routing.observed_service")
 	}
 	// Explicit histogram buckets span the documented ranges.
 	for _, h := range tel.Histograms {

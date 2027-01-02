@@ -54,9 +54,9 @@ flowchart LR
 
 Only `Authorization: Token token=<api-token>` is sent (no OAuth Bearer); non-loopback `http://` URLs are rejected before any HTTP call. See [Read-only endpoints and permission behavior](../reference/configuration.md#read-only-endpoints-and-permission-behavior) for the full endpoint-by-endpoint split.
 
-## The ten kinds of fact
+## The fifteen kinds of fact
 
-This table mirrors `emittedFacts` in [manifest.yaml](../../manifest.yaml) and [docs/reference/facts.md](../reference/facts.md). Each kind carries schema `1.0.0` and confidence `reported`.
+This table mirrors `emittedFacts` in [manifest.yaml](../../manifest.yaml) and [docs/reference/facts.md](../reference/facts.md). Each kind carries schema `1.0.0` and confidence `reported`. Each observed routing resource is dual-emitted under both its legacy PagerDuty-specific kind (`incident_routing.observed_pagerduty_*`) and its vendor-neutral canonical kind (`incident_routing.observed_*`).
 
 | Kind | One of these records… | PagerDuty read behind it |
 | --- | --- | --- |
@@ -69,10 +69,15 @@ This table mirrors `emittedFacts` in [manifest.yaml](../../manifest.yaml) and [d
 | `incident_routing.observed_pagerduty_escalation_policy` | a live escalation policy with rules and display-name-only targets | `GET /escalation_policies`, `GET /teams` |
 | `incident_routing.observed_pagerduty_schedule` | a live on-call schedule with active responder display names and user IDs only (never phone, SMS, or private email) | `GET /schedules`, `GET /oncalls`, `GET /teams` |
 | `incident_routing.observed_pagerduty_service_dependency` | a live business-to-technical or technical-to-technical service dependency | `GET /service_dependencies/technical_services/{id}`, `GET /service_dependencies/business_services/{id}` |
+| `incident_routing.observed_service` | vendor-neutral canonical mirror of an observed technical or business service | `GET /services`, `GET /services/{id}`, `GET /business_services` |
+| `incident_routing.observed_integration` | vendor-neutral canonical mirror of an observed service integration (`integration_key` and `routing_key` strictly redacted) | `GET /services/{id}/integrations`, cached `GET /vendors` |
+| `incident_routing.observed_escalation_policy` | vendor-neutral canonical mirror of an observed escalation policy | `GET /escalation_policies`, `GET /teams` |
+| `incident_routing.observed_schedule` | vendor-neutral canonical mirror of an observed on-call schedule | `GET /schedules`, `GET /oncalls`, `GET /teams` |
+| `incident_routing.observed_service_dependency` | vendor-neutral canonical mirror of an observed service dependency | `GET /service_dependencies/technical_services/{id}`, `GET /service_dependencies/business_services/{id}` |
 | `incident_routing.coverage_warning` | a bound hit, deadline skip, rate-limited or hidden/missing resource, or unusable record | whichever read above came up short |
 
 No result, status, metric, or log line carries a provider response body, API token, `integration_key`, `routing_key`, webhook secret, alert credential, user phone/SMS/private email, or credentialed URL (`sanitized_html_url`, `sanitized_source_url`, and `incident.alert` `source_ref.uri` strip userinfo, all query parameters, and fragments).
 
 ## Firm boundaries
 
-This collector never writes to PagerDuty — every outbound HTTP call is `GET`. It holds no Postgres, graph, queue, or lease handle, and it never imports Eshu core internals (`boundary_test.go` enforces this). It does not build the durable envelope or commit facts, and it never emits fact kinds outside the ten declared in `manifest.yaml`.
+This collector never writes to PagerDuty — every outbound HTTP call is `GET`. It holds no Postgres, graph, queue, or lease handle, and it never imports Eshu core internals (`boundary_test.go` enforces this). It does not build the durable envelope or commit facts, and it never emits fact kinds outside the fifteen declared in `manifest.yaml`.

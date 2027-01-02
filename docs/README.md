@@ -12,7 +12,7 @@ New here? Start with the [README](../README.md) for the local quickstart and aut
 ## Reference
 
 - [Configuration](reference/configuration.md) — activation keys, PagerDuty REST API token authentication, required read-only endpoints, and host producer grants.
-- [Facts](reference/facts.md) — all ten emitted fact kinds, backing PagerDuty endpoints, redaction rules, and `go.mod` SDK version pins.
+- [Facts](reference/facts.md) — all fifteen emitted fact kinds, backing PagerDuty endpoints, redaction rules, and `go.mod` SDK version pins.
 - [Telemetry](reference/telemetry.md) — hybrid `BootstrapCollector` OTLP + `Result.Telemetry` export, the nine `eshu_dp_pagerduty_collector_*` metrics, spans, canonical stderr logs, and telemetry env vars.
 
 ## Developing and testing
